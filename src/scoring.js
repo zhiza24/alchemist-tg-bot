@@ -194,7 +194,7 @@ export function scoreStrategy(answers, gender = "f", answerTexts = null) {
     strongFull
   ];
   if (attnFull) fullLines.push("", "НА ЧТО ОБРАТИТЬ ВНИМАНИЕ", cap(attnFull));
-  fullLines.push("", "Распределение ответов:", breakdown, "", "Артефакт на этом этапе: Кристалл опоры. Ты " + (gender === "f" ? "получила" : "получил") + " кристалл. Он хранится у твоего героя.");
+  fullLines.push("", "Артефакт на этом этапе: Кристалл опоры. Ты " + (gender === "f" ? "получила" : "получил") + " кристалл. Он хранится у твоего героя.");
   return {
     key,
     name: genderize(name, gender),
@@ -229,19 +229,16 @@ export function scoreChildhood(answers, gender = "f") {
     leaders.length ? leadDesc : "Ни одно из детских переживаний не выделилось.",
     "",
     "Спокойная, безопасная реакция",
-    "Выбрана " + st.OK + " из " + answers.length + ". " + texts.OK,
+    texts.OK,
     "",
-    "Позже в игре ты увидишь, как это звучит во взрослой жизни.",
-    "",
-    "Все реакции:",
-    breakdown
+    "Позже в игре ты увидишь, как это звучит во взрослой жизни."
   ].join("\n");
   return {
     counts: st,
     leaders,
     okCount: st.OK,
     lead: genderize(leadNames, gender),
-    strong: genderize("Спокойная, безопасная реакция выбрана " + st.OK + " из " + answers.length + ". " + texts.OK, gender),
+    strong: genderize(texts.OK, gender),
     attention: genderize(leadDesc, gender),
     full: genderize(kmFull, gender)
   };
@@ -278,7 +275,7 @@ export function scoreRealityWheel(initialWheel, sphereResults, gender = "f") {
 export function scoreDialog(answers, gender = "f", picks = null) {
   const ego = answers.filter((a) => a === "ego").length;
   const self = answers.filter((a) => a === "self").length;
-  const lead = "Защитник: " + ego + " · Самость: " + self;
+  const lead = self > ego ? "Чаще звучит голос Самости" : ego > self ? "Чаще включается Защитник" : "Защитник и Самость звучат в равной мере";
   const paras = (CONTENT.dialog.resultParagraphs || []).map((p) => genderize(p, gender)).join("\n\n");
   const chosen = (CONTENT.dialog.turns || []).map((turn, i) => {
     const opts = turn.options || [];
@@ -290,8 +287,8 @@ export function scoreDialog(answers, gender = "f", picks = null) {
     ego,
     self,
     lead,
-    strong: genderize(self > 0 ? "В " + self + " из " + answers.length + " ситуаций уже звучит голос Самости — способность замечать и выбирать." : "Защитник старается уберечь тебя от риска. Заметить его — уже первый шаг к выбору.", gender),
-    attention: genderize("Защитник включается " + ego + " раз(а) из " + answers.length + " — там, где важна предсказуемость и безопасность.", gender),
+    strong: genderize(self > 0 ? "В твоих ответах уже звучит голос Самости — способность замечать и выбирать." : "Защитник старается уберечь тебя от риска. Заметить его — уже первый шаг к выбору.", gender),
+    attention: genderize("Защитник включается там, где важна предсказуемость и безопасность.", gender),
     full: genderize(lead + (chosen.length ? "\n\nТвои ответы по ситуациям:\n" + chosen.map((x) => "• " + x).join("\n") : "") + (paras ? "\n\n" + paras : ""), gender)
   };
 }
@@ -356,12 +353,12 @@ export function scoreBg16(state, gender = "f") {
   bgFull.push("Карта фоновых состояний", "", "Что удалось заметить", "Твои первые мысли в разных жизненных ситуациях помогают увидеть, к каким внутренним состояниям ты чаще возвращаешься.");
   if (top3.length) {
     bgFull.push("", "Три основных состояния по результатам теста");
-    for (const x of top3) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + " — " + pct(x.pts, leadTotal) + "%");
+    for (const x of top3) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + "");
   }
   bgFull.push("", "Полная карта состояний", "Основные фоновые состояния");
-  for (const x of sortedLead) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + " — " + pct(x.pts, leadTotal) + "%" + (topLeadCodes.includes(x.code) && x.pts > 0 ? " · топ-3" : ""));
+  for (const x of sortedLead) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + "" + (topLeadCodes.includes(x.code) && x.pts > 0 ? " · топ-3" : ""));
   bgFull.push("", "Ресурсные состояния");
-  for (const x of sortedRes) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + " — " + pct(x.pts, resTotal) + "%");
+  for (const x of sortedRes) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + "");
   if (!resTotal) bgFull.push("Ресурсные реакции пока не проявились в ответах. Это не означает, что у тебя нет ресурсов.");
   bgFull.push("", "ГЛАВНОЕ, ЧТО ПОКАЗАЛИ ОТВЕТЫ");
   topLeadCodes.forEach((c, i) => bgFull.push("", profileBlock(c, topLeadCodes.length > 1 ? "Ведущее состояние " + (i + 1) : "Ведущее состояние")));
@@ -466,7 +463,7 @@ export function scoreBetray(answers, gender = "f") {
     midTotal,
     topShadow,
     topSupport,
-    lead: "Опора на себя: " + spTotal + " из " + answers.length + " · Привычная тень: " + shTotal + " из " + answers.length + (midTotal ? " · Иногда: " + midTotal : ""),
+    lead: spTotal > shTotal ? "Чаще ты опираешься на себя" : shTotal > spTotal ? "Чаще привычно отодвигаешь себя" : "Опора на себя и привычная тень проявляются в равной мере",
     strong: genderize(topSupport.length ? "Где ты уже опираешься на себя: " + topSupport.join(", ") + "." : "В разных ситуациях ты замечаешь свои реакции — это основа контакта с собой.", gender),
     attention: genderize(topShadow.length ? "Где чаще отодвигаешь себя: " + topShadow.join(", ") + "." : "Явных зон самопредательства в этих ответах не выделилось.", gender),
     full: genderize(betrayFull.join("\n"), gender)

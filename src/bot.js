@@ -258,15 +258,31 @@ function btn(text, cb) {
   return { text: noYo(text).slice(0, 64), callback_data: cb };
 }
 
+// Убирает технические подсчеты баллов из уже сохраненных итогов (старые прохождения).
+function cleanScores(text) {
+  if (!text) return text;
+  let s = String(text);
+  s = s.replace(/\n*Распределение ответов:\n(?:[^\n]+: \d+ из \d+\n?)+/g, "\n");
+  s = s.replace(/\n*Все реакции:\n(?:[^\n]+: \d+ из \d+\n?)+/g, "\n");
+  s = s.replace(/Выбрана \d+ из \d+\.\s*/g, "");
+  s = s.replace(/(Спокойная, безопасная реакция )?выбрана \d+ из \d+\.\s*/gi, "");
+  s = s.replace(/^Защитник: \d+ · Самость: \d+$/m, "Защитник и Самость в твоих ответах");
+  s = s.replace(/В \d+ из \d+ ситуаций уже/g, "В твоих ответах уже");
+  s = s.replace(/включается \d+ раз\(а\) из \d+/g, "включается");
+  s = s.replace(/ — \d+%/g, "");
+  s = s.replace(/^Опора на себя: \d+ из \d+ · Привычная тень: \d+ из \d+( · Иногда: \d+)?$/m, "Опора на себя и привычная тень в твоих ответах");
+  return s.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 function saveResult(user, id, block) {
   user.results[id] = {
     id,
     point: block.point,
     title: block.title,
-    lead: noYo(block.lead || ""),
-    strong: noYo(block.strong || ""),
-    attention: noYo(block.attention || ""),
-    full: noYo(block.full || ""),
+    lead: cleanScores(noYo(block.lead || "")),
+    strong: cleanScores(noYo(block.strong || "")),
+    attention: cleanScores(noYo(block.attention || "")),
+    full: cleanScores(noYo(block.full || "")),
     raw: block.raw || null,
     at: Date.now()
   };
@@ -789,9 +805,9 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
         "",
         genderize(pa.text, g),
         "",
-        rbg ? "• Фоновое состояние: " + rbg.lead : "",
-        rv ? "• Ценности: " + rv.lead : "",
-        rb ? "• Вторичные выгоды: " + rb.lead : ""
+        rbg ? "• Фоновое состояние: " + cleanScores(rbg.lead) : "",
+        rv ? "• Ценности: " + cleanScores(rv.lead) : "",
+        rb ? "• Вторичные выгоды: " + cleanScores(rb.lead) : ""
       ].filter(Boolean).join("\n");
       return editOrSend(api, chatId, editMsgId, txt, ikb([[btn((pa.btn || "Перейти к Точке Б") + " →", "st:done_pa")]]));
     }
@@ -812,7 +828,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
     }
 
     case "stage1_done": {
-      const synth = buildPersonalSynthesis(user);
+      const synth = cleanScores(buildPersonalSynthesis(user));
       saveResult(user, "synthesis", {
         point: "Точка Б",
         title: "Персональный разбор",
@@ -847,13 +863,13 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
       lead: res.name,
       strong: res.strong,
       attention: res.attention,
-      full: res.full,
+      full: cleanScores(res.full),
       raw: res
     });
     markStepDone(user, "strategy");
     user.navResult = "strategy";
     user.activeTest = null;
-    const txt = "✦ Итог: Твоя стратегия выбора\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
+    const txt = "✦ Итог: Твоя стратегия выбора\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Продолжить путь →", "st:next")]]), user)
   }
   const q = qs[t.idx];
@@ -885,13 +901,13 @@ async function renderChildhoodQuestion(api, chatId, user, msgId) {
       lead: res.lead,
       strong: res.strong,
       attention: res.attention,
-      full: res.full,
+      full: cleanScores(res.full),
       raw: res
     });
     markStepDone(user, "childhood");
     user.navResult = "childhood";
     user.activeTest = null;
-    const txt = "✦ Итог: Истории одного детства\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
+    const txt = "✦ Итог: Истории одного детства\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
   }
   const s = stories[t.idx];
@@ -945,7 +961,7 @@ async function renderWheelReality(api, chatId, user, msgId) {
       lead: res.lead,
       strong: res.strong,
       attention: res.attention,
-      full: res.full,
+      full: cleanScores(res.full),
       raw: { spheres: t.spheres, monthIds: res.month.map((x) => x.id) }
     });
     markStepDone(user, "wheel_real");
@@ -954,7 +970,7 @@ async function renderWheelReality(api, chatId, user, msgId) {
     const txt = [
       "✦ Итог: Колесо «как на самом деле»",
       "",
-      res.full,
+      cleanScores(res.full),
       "",
       res.strong,
       res.lead,
@@ -1005,13 +1021,13 @@ async function renderDialogTurn(api, chatId, user, msgId) {
       lead: res.lead,
       strong: res.strong,
       attention: res.attention,
-      full: res.full,
+      full: cleanScores(res.full),
       raw: res
     });
     markStepDone(user, "dialog");
     user.navResult = "dialog";
     user.activeTest = null;
-    return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
+    return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
   }
   const turn = turns[t.idx];
   const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + turns.length + "\n" + turn.speaker + ": «" + genderize(turn.text, g) + "»";
@@ -1078,13 +1094,13 @@ async function renderBg16(api, chatId, user, msgId) {
         lead: res.lead,
         strong: res.strong,
         attention: res.attention,
-        full: res.full,
+        full: cleanScores(res.full),
         raw: res
       });
       markStepDone(user, "bg16");
       user.navResult = "bg16";
       user.activeTest = null;
-      const txt = "✦ Итог: Ведущее фоновое состояние\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
+      const txt = "✦ Итог: Ведущее фоновое состояние\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».";
       return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
     }
     const dq = B.deepQuestions[t.idx];
@@ -1108,13 +1124,13 @@ async function renderBetrayQuestion(api, chatId, user, msgId) {
       lead: res.lead,
       strong: res.strong,
       attention: res.attention,
-      full: res.full,
+      full: cleanScores(res.full),
       raw: res
     });
     markStepDone(user, "betray");
     user.navResult = "betray";
     user.activeTest = null;
-    const txt = "✦ Итог: Круг тени и опоры\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
+    const txt = "✦ Итог: Круг тени и опоры\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
   }
   const q = qs[t.idx];
@@ -1175,13 +1191,13 @@ async function renderValuesStep(api, chatId, user, msgId) {
         lead: res.lead,
         strong: res.strong,
         attention: res.attention,
-        full: res.full,
+        full: cleanScores(res.full),
         raw: res
       });
       markStepDone(user, "values");
       user.navResult = "values";
       user.activeTest = null;
-      return sendLongResult(api, chatId, msgId, "✦ Итог: Система ценностей\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
+      return sendLongResult(api, chatId, msgId, "✦ Итог: Система ценностей\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
     }
     const ev = V.evidence[t.eIdx];
     const qText = "Система ценностей · Реальные решения (" + (t.eIdx + 1) + " из " + V.evidence.length + ")\n\n" + genderize(ev.question, g);
@@ -1227,13 +1243,13 @@ async function renderBenefitStep(api, chatId, user, msgId) {
         lead: res.lead,
         strong: res.strong,
         attention: res.attention,
-        full: res.full,
+        full: cleanScores(res.full),
         raw: res
       });
       markStepDone(user, "benefit");
       user.navResult = "benefit";
       user.activeTest = null;
-      return sendLongResult(api, chatId, msgId, "✦ Итог: Вторичные выгоды\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
+      return sendLongResult(api, chatId, msgId, "✦ Итог: Вторичные выгоды\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
     }
     const q = t.qQueue[t.qIdx];
     const qText = "Вторичные выгоды · Вопрос " + (t.qIdx + 1) + " из " + t.qQueue.length + "\n\n" + genderize(q.q, g);
@@ -1277,9 +1293,9 @@ async function renderAfterSky(api, chatId, user, msgId) {
   const l = layers[t.idx];
   const isLast = t.idx >= layers.length - 1;
   const extra = [];
-  if (t.idx === 0 && user.results.bg16) extra.push("Твой сигнал: " + user.results.bg16.lead);
-  if (t.idx === 1 && user.results.betray) extra.push("Твой сигнал: " + user.results.betray.lead);
-  if (t.idx === 2 && user.results.values) extra.push("Твой сигнал: " + user.results.values.lead);
+  if (t.idx === 0 && user.results.bg16) extra.push("Твой сигнал: " + cleanScores(user.results.bg16.lead));
+  if (t.idx === 1 && user.results.betray) extra.push("Твой сигнал: " + cleanScores(user.results.betray.lead));
+  if (t.idx === 2 && user.results.values) extra.push("Твой сигнал: " + cleanScores(user.results.values.lead));
   const txt = [
     "Твоя карта пути · Открытие " + (t.idx + 1) + " из " + layers.length,
     "",
@@ -1579,9 +1595,9 @@ async function showResultsTable(api, chatId, user, msgId = null) {
     if (!list.length) continue;
     lines.push("— " + grp + " —");
     for (const item of list) {
-      lines.push("• " + item.title + ": " + item.lead);
-      if (item.strong) lines.push("  Сильные стороны: " + item.strong.slice(0, 130));
-      if (item.attention) lines.push("  Внимание: " + item.attention.slice(0, 130));
+      lines.push("• " + item.title + ": " + cleanScores(item.lead));
+      if (cleanScores(item.strong)) lines.push("  Сильные стороны: " + cleanScores(item.strong).slice(0, 130));
+      if (cleanScores(item.attention)) lines.push("  Внимание: " + cleanScores(item.attention).slice(0, 130));
       buttons.push([btn("Полная расшифровка: " + item.title, "tbl:" + item.id)]);
     }
     lines.push("");
@@ -1686,7 +1702,7 @@ async function renderResultScreen(api, chatId, user, id) {
     benefit: "Вторичные выгоды"
   };
   if (titles[id]) {
-    const txt = "✦ Итог: " + titles[id] + "\n\n" + r.full + "\n\nСохранено в «Моей таблице результатов».";
+    const txt = "✦ Итог: " + titles[id] + "\n\n" + cleanScores(r.full) + "\n\nСохранено в «Моей таблице результатов».";
     const nextText = id === "strategy" ? "Продолжить путь →" : "Дальше по пути →";
     await sendLongResult(api, chatId, null, txt, ikb([[btn(nextText, "st:next")]]), user);
     return true;
@@ -1705,7 +1721,7 @@ async function renderResultScreen(api, chatId, user, id) {
     const txt = [
       "✦ Итог: Колесо «как на самом деле»",
       "",
-      r.full,
+      cleanScores(r.full),
       "",
       r.strong,
       r.lead,
@@ -2420,7 +2436,7 @@ async function handleUpdateCore(update, api, store) {
       else if (data === "tbl:locked") {
         await api.sendMessage(chatId, "Персональный разбор откроется автоматически, как только ты пройдешь все обязательные исследования Точки 0 и Точки А.");
       } else if (data === "tbl:synth") {
-        await sendLongResult(api, chatId, msgId, buildPersonalSynthesis(user), ikb([[btn("← Назад к таблице", "tbl:back")]]), user);
+        await sendLongResult(api, chatId, msgId, cleanScores(buildPersonalSynthesis(user)), ikb([[btn("← Назад к таблице", "tbl:back")]]), user);
       } else if (data === "tbl:back") {
         await showResultsTable(api, chatId, user, msgId);
       } else if (data.startsWith("pass:")) {
@@ -2432,7 +2448,7 @@ async function handleUpdateCore(update, api, store) {
         const id = data.slice(4);
         const item = user.results[id];
         if (item) {
-          await sendLongResult(api, chatId, msgId, "✦ " + item.title + " (" + item.point + ")\n\n" + item.full, ikb([[btn("← Назад к таблице", "tbl:back")]]), user);
+          await sendLongResult(api, chatId, msgId, "✦ " + item.title + " (" + item.point + ")\n\n" + cleanScores(item.full), ikb([[btn("← Назад к таблице", "tbl:back")]]), user);
         }
       }
 
