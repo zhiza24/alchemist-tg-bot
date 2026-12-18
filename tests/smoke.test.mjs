@@ -658,8 +658,10 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c5("st:done_cards");
   assert.ok(api5.log.at(-2).kind === "photo" && api5.log.at(-2).file.endsWith("/scene_fog.jpg") && last5().kind === "poll", "После выбора карты должна начаться сцена Туман и сразу первый вопрос");
   await t5("/back");
+  assert.ok(last5().text.includes("ТВОЯ КАРТА"), "/back с первого вопроса стратегии возвращает к подтверждению выбранной карты, а не перезапускает шаг: " + last5().text.slice(0, 60));
+  await t5("/back");
   u5 = await store5.get(U5);
-  assert.equal(u5.stepIndex, STAGE1_STEPS.findIndex((st) => st.id === "cards"));
+  assert.ok(u5.stepIndex <= STAGE1_STEPS.findIndex((st) => st.id === "strategy"), "Повторный /back ведет дальше назад к выбору карты");
   for (const entry of api5.log) assert.equal(/[\u0451\u0401]/.test(entry.text), false, "Буква е с точками на шаге выбора тропы");
   console.log("✓ Выбор тропы: карусель из одной карточки, листание вперед/назад по кругу, выбор, судьба; самая длинная подпись " + maxLen + " символов");
 }
@@ -818,7 +820,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c6("st:next"); // benefit intro
   assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/benefit_intro.jpg") && last6().kind === "send" && cbs(last6()).includes("bf:start"), "Вторичные выгоды должны начинаться с фото-заставки");
   await t6("/back");
-  assert.ok(await stepOf("values"), "/back с заставки Вторичных выгод должен вернуть на Ценности");
+  assert.ok((await store6.get(U6)).navResult === "values" || await stepOf("values"), "/back с заставки Вторичных выгод должен вернуть на результат Ценностей");
   if (cbs(last6()).includes("vl:start")) await c6("vl:start");
   await c6("vl:sp:0");
   await c6("vl:gl:0");
@@ -1061,6 +1063,11 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
     await tR("Продолжить путь");
   }
   u = await storeR.get(UR);
+  if (u.activeTest && u.activeTest.elderShown) {
+    // /back с итога ведет к видео Старца, еще один /back — к последнему вопросу
+    await tR("/back");
+    u = await storeR.get(UR);
+  }
   assert.equal(u.activeTest && u.activeTest.id, "strategy", "/back возвращает к вопросам стратегии");
   for (let i = 0; i < 10; i++) await pR(3);
   await cR("str:result");

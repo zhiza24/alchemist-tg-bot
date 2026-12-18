@@ -170,6 +170,7 @@ function cardSlideView(idx, g) {
 }
 
 async function sendCardsDeck(api, chatId, user, g) {
+  user.navView = "cards_deck";
   const v = cardSlideView(0, g);
   return api.sendPhoto(chatId, v.file, v.caption, { reply_markup: v.kb });
 }
@@ -197,6 +198,7 @@ async function applyCardChoice(api, chatId, user, idx, g) {
     full: c.n + "\n\nДар: " + genderize(c.p, g) + "\n\nТрудность: " + genderize(c.m, g)
   });
   markStepDone(user, "cards");
+  user.navView = "card_done";
   return sendPhotoCard(
     api,
     chatId,
@@ -660,6 +662,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
   if (user.stage2.active) {
     return showStage2Current(api, chatId, user, editMsgId);
   }
+  user.navView = null;
   const step = STAGE1_STEPS[user.stepIndex];
   if (!step) {
     return showStage2BranchPick(api, chatId, user, editMsgId);
@@ -848,6 +851,7 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
       raw: res
     });
     markStepDone(user, "strategy");
+    user.navResult = "strategy";
     user.activeTest = null;
     const txt = "✦ Итог: Твоя стратегия выбора\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Продолжить путь →", "st:next")]]), user)
@@ -885,6 +889,7 @@ async function renderChildhoodQuestion(api, chatId, user, msgId) {
       raw: res
     });
     markStepDone(user, "childhood");
+    user.navResult = "childhood";
     user.activeTest = null;
     const txt = "✦ Итог: Истории одного детства\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
@@ -912,6 +917,7 @@ async function renderWheelInit(api, chatId, user, msgId) {
       raw: t.scores
     });
     markStepDone(user, "wheel_init");
+    user.navResult = "wheel_init";
     user.activeTest = null;
     return sendWheelChart(api, chatId,
       { title: "Колесо жизненного баланса · по ощущениям", labels: wheelLabels(), series: [{ name: "По ощущениям", color: "#f6c768", values: t.scores.slice() }] },
@@ -943,6 +949,7 @@ async function renderWheelReality(api, chatId, user, msgId) {
       raw: { spheres: t.spheres, monthIds: res.month.map((x) => x.id) }
     });
     markStepDone(user, "wheel_real");
+    user.navResult = "wheel_real";
     user.activeTest = null;
     const txt = [
       "✦ Итог: Колесо «как на самом деле»",
@@ -1002,6 +1009,7 @@ async function renderDialogTurn(api, chatId, user, msgId) {
       raw: res
     });
     markStepDone(user, "dialog");
+    user.navResult = "dialog";
     user.activeTest = null;
     return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
   }
@@ -1074,6 +1082,7 @@ async function renderBg16(api, chatId, user, msgId) {
         raw: res
       });
       markStepDone(user, "bg16");
+      user.navResult = "bg16";
       user.activeTest = null;
       const txt = "✦ Итог: Ведущее фоновое состояние\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
       return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
@@ -1103,6 +1112,7 @@ async function renderBetrayQuestion(api, chatId, user, msgId) {
       raw: res
     });
     markStepDone(user, "betray");
+    user.navResult = "betray";
     user.activeTest = null;
     const txt = "✦ Итог: Круг тени и опоры\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
@@ -1169,6 +1179,7 @@ async function renderValuesStep(api, chatId, user, msgId) {
         raw: res
       });
       markStepDone(user, "values");
+      user.navResult = "values";
       user.activeTest = null;
       return sendLongResult(api, chatId, msgId, "✦ Итог: Система ценностей\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
     }
@@ -1220,6 +1231,7 @@ async function renderBenefitStep(api, chatId, user, msgId) {
         raw: res
       });
       markStepDone(user, "benefit");
+      user.navResult = "benefit";
       user.activeTest = null;
       return sendLongResult(api, chatId, msgId, "✦ Итог: Вторичные выгоды\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
     }
@@ -1619,7 +1631,163 @@ async function showProgressMenu(api, chatId, user) {
 
 // ---------- MAIN UPDATE HANDLER ----------
 
+
+// ---------- НАВИГАЦИЯ «ШАГ НАЗАД» ----------
+// После каждого действия запоминаем экран, на котором оказался игрок.
+// /back возвращает предыдущий экран из этой истории, а не перезапускает шаг с начала.
+const NAV_LIMIT = 40;
+
+function navSnapshot(user) {
+  const step = STAGE1_STEPS[user.stepIndex];
+  const t = user.activeTest;
+  const snap = {
+    stepIndex: user.stepIndex,
+    activeTest: t ? structuredClone(t) : null,
+    awaitingInput: user.awaitingInput ? structuredClone(user.awaitingInput) : null,
+    view: user.navView || null,
+    stage2: user.stage2 ? { active: !!user.stage2.active, day: user.stage2.day, week: user.stage2.week, dayIndex: user.stage2.dayIndex, cycle: user.stage2.cycle } : null,
+    result: null,
+    elder: false
+  };
+  if (!t && user.navResult && step && STAGE1_STEPS[user.stepIndex - 1] && STAGE1_STEPS[user.stepIndex - 1].id === user.navResult) {
+    snap.result = user.navResult;
+  }
+  if (t && t.id === "strategy" && t.elderShown && (t.idx || 0) >= CONTENT.strategy.questions.length) snap.elder = true;
+  return snap;
+}
+
+function navKey(s) {
+  return JSON.stringify(s);
+}
+
+async function recordNav(userId, store) {
+  const user = await store.get(userId);
+  if (!user || !user.stepIndex && user.stepIndex !== 0) return;
+  const snap = navSnapshot(user);
+  const h = Array.isArray(user.navHistory) ? user.navHistory : [];
+  if (h.length && navKey(h[h.length - 1]) === navKey(snap)) return;
+  h.push(snap);
+  while (h.length > NAV_LIMIT) h.shift();
+  user.navHistory = h;
+  await store.save(userId, user);
+}
+
+async function renderResultScreen(api, chatId, user, id) {
+  const g = user.gender || "f";
+  const r = (user.results || {})[id];
+  if (!r) return false;
+  const titles = {
+    strategy: "Твоя стратегия выбора",
+    childhood: "Истории одного детства",
+    dialog: "Кто сейчас выбирает",
+    bg16: "Ведущее фоновое состояние",
+    betray: "Круг тени и опоры",
+    values: "Система ценностей",
+    benefit: "Вторичные выгоды"
+  };
+  if (titles[id]) {
+    const txt = "✦ Итог: " + titles[id] + "\n\n" + r.full + "\n\nСохранено в «Моей таблице результатов».";
+    const nextText = id === "strategy" ? "Продолжить путь →" : "Дальше по пути →";
+    await sendLongResult(api, chatId, null, txt, ikb([[btn(nextText, "st:next")]]), user);
+    return true;
+  }
+  if (id === "wheel_init" && Array.isArray(r.raw)) {
+    const lines = CONTENT.wheel.spheres.map((sp, i) => (i + 1) + ". " + sp.name + ": " + r.raw[i] + "/10");
+    await sendWheelChart(api, chatId,
+      { title: "Колесо жизненного баланса · по ощущениям", labels: wheelLabels(), series: [{ name: "По ощущениям", color: "#f6c768", values: r.raw.slice(0, 8) }] },
+      "✦ Колесо по ощущениям собрано:\n\n" + lines.join("\n") + "\n\nСохранено в таблице результатов.",
+      ikb([[btn("Узнать, как на самом деле →", "st:next")]]), "Колесо жизненного баланса · по ощущениям");
+    return true;
+  }
+  if (id === "wheel_real" && r.raw && Array.isArray(r.raw.spheres)) {
+    const spheres = CONTENT.wheel.spheres;
+    const initScores = Array.isArray((user.results.wheel_init || {}).raw) ? user.results.wheel_init.raw : [];
+    const txt = [
+      "✦ Итог: Колесо «как на самом деле»",
+      "",
+      r.full,
+      "",
+      r.strong,
+      r.lead,
+      "",
+      "Сохранено в «Моей таблице результатов»."
+    ].join("\n");
+    await sendWheelChart(api, chatId, {
+      title: "Колесо баланса · ощущения и ответы",
+      labels: wheelLabels(),
+      series: [
+        { name: "По ощущениям", color: "#f6c768", values: spheres.map((_, i) => (initScores[i] != null ? initScores[i] : 0)) },
+        { name: "После вопросов", color: "#8ab8ff", values: spheres.map((sp2, i) => (r.raw.spheres[i] && r.raw.spheres[i].avg != null ? r.raw.spheres[i].avg : 0)) }
+      ]
+    }, txt, ikb([[btn("Дальше по пути →", "st:next")]]), "Колесо баланса · ощущения и ответы");
+    return true;
+  }
+  return false;
+}
+
+async function restoreNav(api, chatId, user, snap) {
+  user.stepIndex = snap.stepIndex;
+  user.activeTest = snap.activeTest ? structuredClone(snap.activeTest) : null;
+  user.awaitingInput = snap.awaitingInput ? structuredClone(snap.awaitingInput) : null;
+  if (snap.stage2 && user.stage2) {
+    user.stage2.active = snap.stage2.active;
+    if (snap.stage2.day !== undefined) user.stage2.day = snap.stage2.day;
+    if (snap.stage2.week !== undefined) user.stage2.week = snap.stage2.week;
+    if (snap.stage2.dayIndex !== undefined) user.stage2.dayIndex = snap.stage2.dayIndex;
+    if (snap.stage2.cycle !== undefined) user.stage2.cycle = snap.stage2.cycle;
+  }
+  user.navResult = snap.result || null;
+  user.navView = snap.view || null;
+  if (!snap.result && snap.view === "card_done" && user.card) {
+    const g = user.gender || "f";
+    const cards = CONTENT.intro.cards;
+    const c = cards.find((x) => x.k === user.card) || cards[0];
+    const byFate = !!(user.results.cards && String(user.results.cards.full || "").startsWith("Пусть выберет судьба"));
+    await api.sendPhoto(chatId, cardImg(c), chosenCardCaption(c, g, byFate), { reply_markup: ikb([[btn("Дальше по пути →", "st:done_cards")]]) });
+    return;
+  }
+  if (!snap.result && snap.view === "cards_deck") {
+    await sendCardsDeck(api, chatId, user, user.gender || "f");
+    return;
+  }
+  if (snap.result) {
+    if (await renderResultScreen(api, chatId, user, snap.result)) return;
+  }
+  if (snap.elder && user.activeTest) {
+    user.activeTest.elderShown = false;
+    return renderStrategyQuestion(api, chatId, user, null);
+  }
+  if (user.activeTest && user.activeTest.id) {
+    const t = user.activeTest;
+    switch (t.id) {
+      case "strategy": t.started = true; return renderStrategyQuestion(api, chatId, user, null);
+      case "childhood": return renderChildhoodQuestion(api, chatId, user, null);
+      case "wheel_init": return renderWheelInit(api, chatId, user, null);
+      case "wheel_real": return renderWheelReality(api, chatId, user, null);
+      case "dialog": return renderDialogTurn(api, chatId, user, null);
+      case "bg16": return renderBg16(api, chatId, user, null);
+      case "betray": return renderBetrayQuestion(api, chatId, user, null);
+      case "values": return renderValuesStep(api, chatId, user, null);
+      case "benefit": return renderBenefitStep(api, chatId, user, null);
+      case "wish": return renderWishGoals(api, chatId, user, null);
+      case "after_sky": return renderAfterSky(api, chatId, user, null);
+      case "fate": return sendFateQuestion(api, chatId, user, user.gender || "f");
+    }
+  }
+  return showCurrentStep(api, chatId, user, null);
+}
+
 export async function handleUpdate(update, api, store) {
+  const isBack = !!(update.message && typeof update.message.text === "string" && /^\/back(@\w+)?$/.test(update.message.text.trim()));
+  await handleUpdateCore(update, api, store);
+  if (isBack) return;
+  const from = update.callback_query ? update.callback_query.from : update.poll_answer ? update.poll_answer.user : update.message && update.message.from;
+  if (from && from.id) {
+    try { await recordNav(from.id, store); } catch (err) { console.error("nav record error:", err); }
+  }
+}
+
+async function handleUpdateCore(update, api, store) {
   if (update.poll_answer) {
     const pa = update.poll_answer;
     const pollId = pa.poll_id;
@@ -1744,6 +1912,7 @@ export async function handleUpdate(update, api, store) {
             full: "Пусть выберет судьба\n\n" + c.n + "\n\nДар: " + genderize(c.p, g) + "\n\nТрудность: " + genderize(c.m, g) + "\n\nВыбор судьбы, ближе к типу: " + topCard.n
           });
           markStepDone(user, "cards");
+          user.navView = "card_done";
           await api.sendPhoto(userId, cardImg(c), chosenCardCaption(c, g, true), {
             reply_markup: ikb([[btn("Дальше по пути →", "st:done_cards")]])
           });
@@ -1923,6 +2092,7 @@ export async function handleUpdate(update, api, store) {
           full: c.n + "\n\nДар: " + genderize(c.p, g) + "\n\nТрудность: " + genderize(c.m, g)
         });
         markStepDone(user, "cards");
+        user.navView = "card_done";
         const caption = chosenCardCaption(c, g, byFate);
         const kb = ikb([[btn("Дальше по пути →", "st:done_cards")]]);
         await editCardMedia(api, chatId, msgId, cardImg(c), caption, kb);
@@ -2241,6 +2411,7 @@ export async function handleUpdate(update, api, store) {
         }
       } else if (data === "as:done") {
         markStepDone(user, "after_sky");
+        user.navResult = "after_sky";
         user.activeTest = null;
         await showCurrentStep(api, chatId, user, msgId);
       }
@@ -2417,9 +2588,22 @@ export async function handleUpdate(update, api, store) {
       await store.save(userId, u);
       return;
     }
-    if (text === "/back") {
+    if (text === "/back" || /^\/back@\w+$/.test(text)) {
       await clearActivePoll(api, chatId, user);
       user.awaitingInput = null;
+      const h = Array.isArray(user.navHistory) ? user.navHistory : [];
+      const curKey = navKey(navSnapshot(user));
+      // Убираем текущий экран и все его повторы, берем предыдущий отличающийся.
+      while (h.length && navKey(h[h.length - 1]) === curKey) h.pop();
+      if (h.length) {
+        const snap = h.pop();
+        user.navHistory = h;
+        await restoreNav(api, chatId, user, snap);
+        await store.save(userId, user);
+        return;
+      }
+      user.navHistory = h;
+      // Истории еще нет (старое состояние): назад по порядку маршрута.
       if (user.stage2.active) {
         if (user.stage2.day > 1) {
           user.stage2.day -= 1;
@@ -2430,6 +2614,23 @@ export async function handleUpdate(update, api, store) {
           user.stage2.active = false;
           user.stepIndex = Math.max(0, STAGE1_STEPS.length - 1);
         }
+      } else if (!user.activeTest && user.navResult && STAGE1_STEPS[user.stepIndex - 1] && STAGE1_STEPS[user.stepIndex - 1].id === user.navResult && ["strategy", "childhood", "dialog", "bg16", "betray", "values", "benefit", "wheel_init", "wheel_real"].includes(user.navResult)) {
+        await renderResultScreen(api, chatId, user, user.navResult);
+        await store.save(userId, user);
+        return;
+      } else if (user.activeTest && user.activeTest.id === "strategy" && user.activeTest.elderShown && (user.activeTest.idx || 0) >= CONTENT.strategy.questions.length) {
+        user.activeTest.elderShown = false;
+        user.activeTest.idx = CONTENT.strategy.questions.length - 1;
+        await renderStrategyQuestion(api, chatId, user, null);
+        await store.save(userId, user);
+        return;
+      } else if (!user.activeTest && user.completedSteps.includes(STAGE1_STEPS[user.stepIndex] && STAGE1_STEPS[user.stepIndex].id) && user.results[STAGE1_STEPS[user.stepIndex].id] && ["strategy", "childhood", "dialog", "bg16", "betray", "values", "benefit", "wheel_init", "wheel_real"].includes(STAGE1_STEPS[user.stepIndex].id)) {
+        // Шаг уже пройден и сейчас показан его старт: назад к его итогу.
+        user.stepIndex += 1;
+        user.navResult = STAGE1_STEPS[user.stepIndex - 1].id;
+        await renderResultScreen(api, chatId, user, user.navResult);
+        await store.save(userId, user);
+        return;
       } else if (user.activeTest && typeof user.activeTest.idx === "number" && user.activeTest.idx > 0) {
         user.activeTest.idx -= 1;
         if (Array.isArray(user.activeTest.answers)) user.activeTest.answers.pop();
@@ -2438,9 +2639,30 @@ export async function handleUpdate(update, api, store) {
           const prev = user.activeTest.picks.pop();
           if (prev && user.activeTest.sc && user.activeTest.sc[prev]) user.activeTest.sc[prev] -= 1;
         }
+        // Показываем предыдущий вопрос самого теста: showCurrentStep перезапустил бы тест с начала.
+        await restoreNav(api, chatId, user, { stepIndex: user.stepIndex, activeTest: user.activeTest, awaitingInput: user.awaitingInput });
+        await store.save(userId, user);
+        return;
+      } else if (user.activeTest && user.activeTest.id === "strategy" && (user.activeTest.idx || 0) === 0 && user.card) {
+        // Первый вопрос стратегии без истории: назад к подтверждению выбранной карты.
+        const si = STAGE1_STEPS.findIndex((st) => st.id === "strategy");
+        user.stepIndex = si;
+        user.activeTest = null;
+        user.navResult = null;
+        user.navView = "card_done";
+        await restoreNav(api, chatId, user, { stepIndex: si, view: "card_done" });
+        await store.save(userId, user);
+        return;
+      } else if (!user.activeTest && STAGE1_STEPS[user.stepIndex - 1] && ["strategy", "childhood", "dialog", "bg16", "betray", "values", "benefit", "wheel_init", "wheel_real"].includes(STAGE1_STEPS[user.stepIndex - 1].id) && (user.completedSteps || []).includes(STAGE1_STEPS[user.stepIndex - 1].id) && user.results && user.results[STAGE1_STEPS[user.stepIndex - 1].id]) {
+        // Старт следующего шага без истории: назад к итогу предыдущего теста, а не к его началу.
+        user.navResult = STAGE1_STEPS[user.stepIndex - 1].id;
+        await renderResultScreen(api, chatId, user, user.navResult);
+        await store.save(userId, user);
+        return;
       } else if (user.stepIndex > 0) {
         user.stepIndex -= 1;
         user.activeTest = null;
+        user.navResult = null;
       }
       await showCurrentStep(api, chatId, user, null);
       await store.save(userId, user);
