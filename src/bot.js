@@ -304,27 +304,16 @@ function sceneHeader(title) {
   return "<b>" + escHtml(noYo(String(title || "")).toUpperCase()) + "</b>";
 }
 
-async function sendSceneSplit(api, chatId, kind, filePath, title, text, replyMarkup, videoMeta = {}, user = null) {
+async function sendSceneSplit(api, chatId, kind, filePath, title, text, replyMarkup, videoMeta = {}) {
   // Картинка или видео идут чистой шапкой без подписи: заголовок один раз, в тексте под ними.
-  const ids = [];
-  let mediaMsg;
-  if (kind === "video") mediaMsg = await api.sendVideo(chatId, filePath, "", { ...videoMeta });
-  else mediaMsg = await api.sendPhoto(chatId, filePath, "");
-  if (mediaMsg && mediaMsg.message_id) ids.push(mediaMsg.message_id);
-  const textMsg = await api.sendMessage(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
-  if (textMsg && textMsg.message_id) ids.push(textMsg.message_id);
-  if (user) await setGameMessages(api, chatId, user, ids);
-  return textMsg;
+  if (kind === "video") await api.sendVideo(chatId, filePath, "", { ...videoMeta });
+  else await api.sendPhoto(chatId, filePath, "");
+  return api.sendMessage(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
 }
 
-async function sendPhotoThenText(api, chatId, filePath, caption, replyMarkup, user = null) {
-  const ids = [];
-  const photoMsg = await api.sendPhoto(chatId, filePath, "");
-  if (photoMsg && photoMsg.message_id) ids.push(photoMsg.message_id);
-  const textMsg = await api.sendMessage(chatId, caption, replyMarkup ? { reply_markup: replyMarkup } : {});
-  if (textMsg && textMsg.message_id) ids.push(textMsg.message_id);
-  if (user) await setGameMessages(api, chatId, user, ids);
-  return textMsg;
+async function sendPhotoThenText(api, chatId, filePath, caption, replyMarkup) {
+  await api.sendPhoto(chatId, filePath, "");
+  return api.sendMessage(chatId, caption, replyMarkup ? { reply_markup: replyMarkup } : {});
 }
 
 async function sendPhotoCard(api, chatId, filePath, caption, replyMarkup, fallbackCaption = "") {
@@ -653,21 +642,6 @@ async function clearActivePoll(api, chatId, user) {
   }
   if (user) { user.activePoll = null; user.lastPoll = null; }
 }
-async function clearGameMessages(api, chatId, user) {
-  if (!user || !Array.isArray(user.gameMsgIds)) return;
-  for (const id of user.gameMsgIds) {
-    if (id && typeof api.deleteMessage === "function") {
-      try { await api.deleteMessage(chatId, id); } catch (e) {}
-    }
-  }
-  user.gameMsgIds = [];
-}
-
-async function setGameMessages(api, chatId, user, msgIds) {
-  await clearGameMessages(api, chatId, user);
-  user.gameMsgIds = (Array.isArray(msgIds) ? msgIds : [msgIds]).filter(Boolean);
-}
-
 
 async function sendTestPoll(api, chatId, user, question, options, meta, extra = {}) {
   await clearActivePoll(api, chatId, user);
@@ -735,8 +709,6 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
   if (user.stage2.active) {
     return showStage2Current(api, chatId, user, editMsgId);
   }
-  // Чистим предыдущие игровые сообщения, чтобы оставался только актуальный шаг
-  if (!editMsgId) await clearGameMessages(api, chatId, user);
   user.navView = null;
   // Показан старт шага, а не итог предыдущего теста: иначе следующий экран записывался как итог.
   user.navResult = null;
@@ -1928,6 +1900,56 @@ function isInPlaceUpdate(update) {
 }
 
 export async function handleUpdate(update, api, store) {
+  // Ранняя обработка /reset и /back — работают даже если остальное состояние сломано
+  if (update.message && typeof update.message.text === "string") {
+    const txt = update.message.text.trim();
+    const chatId = update.message.chat.id;
+    const userId = update.message.from && update.message.from.id;
+    if (userId && (txt === "/reset" || txt === "/reset@" + (update.message.chat.username || ""))) {
+      try {
+        const fresh = typeof store.reset === "function" ? await store.reset(userId) : null;
+        const u = fresh || { id: String(userId), stepIndex: 0, completedSteps: [], results: {}, activeTest: null, awaitingInput: null, stage2: { active: false } };
+        await store.save(userId, u);
+        await api.sendMessage(chatId, "Игра сброшена. Начинаем с начала.");
+        await showCurrentStep(api, chatId, u, null);
+      } catch (e) {
+        try { await api.sendMessage(chatId, "Сброс выполнен. Напиши /start"); } catch (e2) {}
+      }
+      return;
+    }
+    if (userId && (txt === "/back" || /^\/back@/.test(txt))) {
+      try {
+        const user = await store.get(userId);
+        if (user) {
+          await clearActivePoll(api, chatId, user);
+          user.awaitingInput = null;
+          const h = Array.isArray(user.navHistory) ? user.navHistory : [];
+          const curKey = navKey(navSnapshot(user));
+          while (h.length && navKey(h[h.length - 1]) === curKey) h.pop();
+          if (h.length) {
+            const snap = h[h.length - 1];
+            user.navHistory = h;
+            await restoreNav(api, chatId, user, snap);
+            await store.save(userId, user);
+            return;
+          }
+          if (user.stepIndex > 0) {
+            user.stepIndex -= 1;
+            user.activeTest = null;
+            user.navResult = null;
+            await showCurrentStep(api, chatId, user, null);
+            await store.save(userId, user);
+            return;
+          }
+          await api.sendMessage(chatId, "Ты в самом начале пути. Назад пока некуда.");
+        }
+      } catch (e) {
+        try { await api.sendMessage(chatId, "Не получилось шаг назад. Попробуй /reset"); } catch (e2) {}
+      }
+      return;
+    }
+  }
+
   const from0 = update.callback_query ? update.callback_query.from : update.poll_answer ? update.poll_answer.user : update.message && update.message.from;
   const newIds = [];
   const docIds = [];
