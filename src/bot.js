@@ -100,12 +100,11 @@ function escHtml(t) {
   return String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// После выбора дороги: только плашка о пройденной части пути, без повтора описания карты.
 function chosenCardCaption(c, g, byFate) {
   return noYo(
-    (byFate ? "🎲 <b>СУДЬБА ВЫБРАЛА ДОРОГУ</b>\n" : "") +
-    "<b>" + CARD_ICON[c.k] + " ТВОЯ КАРТА: «" + escHtml(c.n.toUpperCase()) + "»</b>\n\n<b>✦ ДАР</b>\n" + escHtml(genderize(c.p, g)) +
-    "\n\n<b>✦ ТРУДНОСТЬ</b>\n" + escHtml(genderize(c.m, g)) +
-    "\n\nТвой путь определен. Первая отметка появилась в Дневнике.\nВпереди — новые открытия."
+    (byFate ? "🎲 <b>СУДЬБА ВЫБРАЛА ДОРОГУ</b>\n\n" : "") +
+    "<b>Твой путь определен.</b> Первая отметка появилась в Дневнике.\nВпереди — новые открытия."
   );
 }
 
@@ -202,7 +201,7 @@ async function applyCardChoice(api, chatId, user, idx, g) {
   return sendPhotoThenText(
     api,
     chatId,
-    cardImg(c),
+    mediaPath("roads_intro.jpg"),
     chosenCardCaption(c, g, false),
     ikb([[btn("Продолжить путь →", "st:next")], [btn("← Выбрать другую дорогу", "card:back")]]),
     "Твоя карта: " + c.n
@@ -1764,7 +1763,7 @@ async function restoreNav(api, chatId, user, snap) {
     const cards = CONTENT.intro.cards;
     const c = cards.find((x) => x.k === user.card) || cards[0];
     const byFate = !!(user.results.cards && String(user.results.cards.full || "").startsWith("Пусть выберет судьба"));
-    await sendPhotoThenText(api, chatId, cardImg(c), chosenCardCaption(c, g, byFate), ikb([[btn("Дальше по пути →", "st:done_cards")]]));
+    await sendPhotoThenText(api, chatId, mediaPath("roads_intro.jpg"), chosenCardCaption(c, g, byFate), ikb([[btn("Дальше по пути →", "st:done_cards")]]));
     return;
   }
   if (!snap.result && snap.view === "cards_deck") {
@@ -1825,7 +1824,27 @@ export async function handleUpdate(update, api, store) {
   const from0 = update.callback_query ? update.callback_query.from : update.poll_answer ? update.poll_answer.user : update.message && update.message.from;
   const newIds = [];
   const inPlace = isInPlaceUpdate(update);
+  // Сообщения игрока с именем и датой рождения: пробуем убрать из чата.
+  if (update.message && update.message.text && from0 && from0.id && !/^\//.test(update.message.text.trim())) {
+    try {
+      const ub = await store.get(from0.id);
+      const aw = ub && ub.awaitingInput && ub.awaitingInput.type;
+      if ((aw === "init_name" || aw === "init_birth" || aw === "init_birth_fix") && typeof api.deleteMessage === "function") {
+        try { await api.deleteMessage(update.message.chat.id, update.message.message_id); } catch (e) {}
+      }
+    } catch (e) {}
+  }
   api = trackScreenApi(api, newIds);
+  // Постоянная шапка игры сверху: не входит в screenMsgIds и не удаляется при смене экранов.
+  if (update.message && /^\/start(@\w+)?(\s|$)/.test((update.message.text || "").trim()) && from0 && from0.id) {
+    try {
+      const uh = await store.get(from0.id);
+      const raw = Object.getPrototypeOf(api);
+      if (uh && uh.headerMsgId && typeof raw.deleteMessage === "function") { try { await raw.deleteMessage(update.message.chat.id, uh.headerMsgId); } catch (e) {} }
+      const hm = await raw.sendMessage(update.message.chat.id, "<b>✦ ПУТЬ СОВРЕМЕННОГО АЛХИМИКА ✦</b>");
+      if (uh && hm && hm.message_id) { uh.headerMsgId = hm.message_id; await store.save(from0.id, uh); }
+    } catch (e) { console.error("header error:", e.message || e); }
+  }
   try {
     await handleUpdateInner(update, api, store);
   } finally {
@@ -1988,7 +2007,7 @@ async function handleUpdateCore(update, api, store) {
           });
           markStepDone(user, "cards");
           user.navView = "card_done";
-          await sendPhotoThenText(api, userId, cardImg(c), chosenCardCaption(c, g, true), ikb([[btn("Дальше по пути →", "st:done_cards")]]));
+          await sendPhotoThenText(api, userId, mediaPath("roads_intro.jpg"), chosenCardCaption(c, g, true), ikb([[btn("Дальше по пути →", "st:done_cards")]]));
         }
       } else if (ap.testId === "card") {
         const step = STAGE1_STEPS[user.stepIndex];
@@ -2089,7 +2108,7 @@ async function handleUpdateCore(update, api, store) {
         user.gender = data.endsWith(":m") ? "m" : "f";
         user.awaitingInput = null;
         markStepDone(user, "init");
-        await editOrSend(api, chatId, msgId, "<b>✦ ПЕРСОНАЖ СОЗДАН: " + escHtml(user.name) + "</b>" + " (" + escHtml(user.birth) + ")", ikb(characterCreatedRows()));
+        await editOrSend(api, chatId, msgId, "<b>✦ ПЕРСОНАЖ СОЗДАН</b>", ikb(characterCreatedRows()));
       }
 
       // Открыть пять дорог после заставки Старца
@@ -2168,7 +2187,7 @@ async function handleUpdateCore(update, api, store) {
         user.navView = "card_done";
         const caption = chosenCardCaption(c, g, byFate);
         const kb = ikb([[btn("Дальше по пути →", "st:done_cards")]]);
-        await editCardMedia(api, chatId, msgId, cardImg(c), caption, kb);
+        await sendPhotoThenText(api, chatId, mediaPath("roads_intro.jpg"), caption, kb);
       }
 
       else if (data.startsWith("card:")) {
@@ -2802,7 +2821,7 @@ async function handleUpdateCore(update, api, store) {
         } else {
           user.birth = parsedBirth.formatted;
           user.awaitingInput = null;
-          await api.sendMessage(chatId, "<b>✦ ПЕРСОНАЖ СОЗДАН: " + escHtml(user.name) + "</b>" + " (" + escHtml(user.birth) + ")", {
+          await api.sendMessage(chatId, "<b>✦ ПЕРСОНАЖ СОЗДАН</b>", {
             reply_markup: ikb(characterCreatedRows())
           });
         }

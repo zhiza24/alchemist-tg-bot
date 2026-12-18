@@ -135,7 +135,7 @@ async function toStrategy(x) {
   await x.c("card:open"); await x.c("card:pick:2"); await x.c("st:done_cards");
 }
 const Q1 = /стратегия выбора · Вопрос 1 из 10/i;
-const CARD = /ТВОЯ КАРТА/i;
+const CARD = /Твой путь определен/i;
 const ELDER = /СТАРЕЦ У КОСТРА/i;
 const RES = /РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ/i;
 

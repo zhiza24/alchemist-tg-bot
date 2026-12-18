@@ -410,7 +410,7 @@ console.log("✓ Парсер даты рождения: " + birthOk.length + " 
   await t4("Тест");
   await t4("10021979");
   await c4("init:g:f");
-  assert.equal(last4().text, "<b>✦ ПЕРСОНАЖ СОЗДАН: Тест</b> (10.02.1979)", "Нет карточки «Персонаж создан»: " + last4().text);
+  assert.equal(last4().text, "<b>✦ ПЕРСОНАЖ СОЗДАН</b>", "Нет карточки «Персонаж создан»: " + last4().text);
   assert.equal(rows4(), wantRows, "На карточке «Персонаж создан» нет кнопок «Начать путь» и «Исправить дату»: " + rows4());
   await c4("init:fix_birth");
   assert.equal((await store4.get(U4)).awaitingInput.type, "init_birth_fix", "«Исправить дату» не включает ожидание новой даты");
@@ -425,7 +425,7 @@ console.log("✓ Парсер даты рождения: " + birthOk.length + " 
   const u4 = await store4.get(U4);
   assert.equal(u4.birth, "15.05.1990", "Новая дата не сохранена");
   assert.equal(u4.awaitingInput, null, "После исправления даты ожидание ввода должно сброситься");
-  assert.equal(last4().text, "<b>✦ ПЕРСОНАЖ СОЗДАН: Тест</b> (15.05.1990)", "Карточка после исправления неверная: " + last4().text);
+  assert.equal(last4().text, "<b>✦ ПЕРСОНАЖ СОЗДАН</b>", "Карточка после исправления неверная: " + last4().text);
   assert.equal(rows4(), wantRows, "После исправления нет тех же двух кнопок: " + rows4());
   await c4("st:next");
   assert.ok(api4.log.some((m) => m.kind === "video" && m.file.endsWith("elder_voice_ty.mp4")), "«Начать путь» после исправления даты не ведет к Старцу");
@@ -627,8 +627,8 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c5("card:pick:2");
   let u5 = await store5.get(U5);
   assert.equal(u5.card, "str");
-  assert.equal(last5().kind, "edit_media");
-  assert.ok(last5().text.includes("ТВОЯ КАРТА: «ГОРНЫЙ ПЕРЕВАЛ»"));
+  assert.equal(last5().kind, "send");
+  assert.ok(last5().text.includes("Твой путь определен"));
   assert.deepEqual(kb5(last5()).map((r) => r[0].callback_data), ["st:done_cards"]);
   assert.equal(kb5(last5()).length, 1, "После выбора карты должна остаться одна кнопка");
   assert.equal(kb5(last5())[0][0].text, "Дальше по пути →");
@@ -658,7 +658,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c5("st:done_cards");
   assert.ok(api5.log.at(-3).kind === "photo" && api5.log.at(-3).file.endsWith("/scene_fog.jpg") && last5().kind === "poll", "После выбора карты должна начаться сцена Туман и сразу первый вопрос");
   await t5("/back");
-  assert.ok(last5().text.includes("ТВОЯ КАРТА"), "/back с первого вопроса стратегии возвращает к подтверждению выбранной карты, а не перезапускает шаг: " + last5().text.slice(0, 60));
+  assert.ok(last5().text.includes("Твой путь определен"), "/back с первого вопроса стратегии возвращает к подтверждению выбранной карты, а не перезапускает шаг: " + last5().text.slice(0, 60));
   await t5("/back");
   u5 = await store5.get(U5);
   assert.ok(u5.stepIndex <= STAGE1_STEPS.findIndex((st) => st.id === "strategy"), "Повторный /back ведет дальше назад к выбору карты");
