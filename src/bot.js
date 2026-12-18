@@ -1062,9 +1062,13 @@ async function renderDialogTurn(api, chatId, user, msgId) {
   const card = cards[t.idx];
   const sideLabel = card.side === "ego" ? "🌑 Тень / Защита" : "🌕 Свет / Самость";
   const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + cards.length + "\n\n" + sideLabel + "\n\n«" + genderize(card.t, g) + "»";
-  const kb = ikb([
+  const rows = [
     [btn("Не про меня", "dl:pick:" + t.idx + ":no"), btn("Иногда", "dl:pick:" + t.idx + ":mid"), btn("Про меня", "dl:pick:" + t.idx + ":yes")]
-  ]);
+  ];
+  if (t.idx > 0) {
+    rows.push([btn("← Назад", "dl:back")]);
+  }
+  const kb = ikb(rows);
   return editOrSend(api, chatId, msgId, qText, kb);
 }
 
@@ -2447,6 +2451,13 @@ async function handleUpdateCore(update, api, store) {
         }
       } else if (data === "dl:next") {
         await renderDialogTurn(api, chatId, user, msgId);
+      } else if (data === "dl:back") {
+        const t = user.activeTest;
+        if (t && t.id === "dialog" && t.idx > 0) {
+          t.idx -= 1;
+          if (Array.isArray(t.answers) && t.answers.length) t.answers.pop();
+          await renderDialogTurn(api, chatId, user, msgId);
+        }
       }
 
       // BG16
@@ -2905,6 +2916,11 @@ async function handleUpdateCore(update, api, store) {
         user.stepIndex -= 1;
         user.activeTest = null;
         user.navResult = null;
+      } else {
+        // Уже в самом начале
+        await api.sendMessage(chatId, "Ты в самом начале пути. Назад пока некуда.");
+        await store.save(userId, user);
+        return;
       }
       await showCurrentStep(api, chatId, user, null);
       await store.save(userId, user);
