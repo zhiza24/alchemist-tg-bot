@@ -30,10 +30,10 @@ function characterCreatedRows() {
 // Подпись с текстом сцены, подсказкой и кнопкой идет прямо под видео.
 export const VIDEO_SWIPE_HINT = "После просмотра смахни видео вниз или нажми назад.";
 export const VIDEO_META = {
-  elder_voice_ty: { width: 1080, height: 1080, duration: 35 },
+  elder_voice_ty: { width: 720, height: 1280, duration: 35 },
   elder_strategy_m: { width: 1080, height: 1080, duration: 18 },
   elder_strategy_f: { width: 1080, height: 1080, duration: 19 },
-  pravo: { width: 1080, height: 1080, duration: 74 }
+  pravo: { width: 720, height: 1080, duration: 74 }
 };
 
 // Кружочки оставлены только для команды сравнения /compare.
@@ -306,9 +306,9 @@ function sceneHeader(title) {
 }
 
 async function sendSceneSplit(api, chatId, kind, filePath, title, text, replyMarkup, videoMeta = {}) {
-  const header = title ? sceneHeader(title) : "";
-  if (kind === "video") await api.sendVideo(chatId, filePath, header, { ...videoMeta });
-  else await api.sendPhoto(chatId, filePath, header);
+  // Картинка или видео идут чистой шапкой без подписи: заголовок один раз, в тексте под ними.
+  if (kind === "video") await api.sendVideo(chatId, filePath, "", { ...videoMeta });
+  else await api.sendPhoto(chatId, filePath, "");
   return api.sendMessage(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
 }
 
@@ -707,7 +707,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
     case "elder": {
       const e = CONTENT.intro.elder;
       // Старец: обычное видео (всегда 1x, без склейки в очередь кружочков), текст сцены и кнопка «Персонаж создан» из elder.html
-      const caption = genderize(e.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
+      const caption = "<b>" + escHtml(noYo(e.title).toUpperCase()) + "</b>\n\n" + genderize(e.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
       return sendSceneSplit(api, chatId, "video", mediaPath("elder_voice_ty.mp4"), e.title, caption, ikb([[btn(e.btn, "st:done_elder")]]), VIDEO_META.elder_voice_ty);
     }
 
@@ -754,7 +754,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
 
     case "cutscene": {
       const c = CONTENT.intro.cutscene;
-      const caption = c.title + " — никто не отменял\n\n" + genderize(c.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
+      const caption = "<b>" + escHtml(noYo(c.title).toUpperCase()) + " — НИКТО НЕ ОТМЕНЯЛ</b>\n\n" + genderize(c.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
       return sendSceneSplit(api, chatId, "video", mediaPath("pravo.mp4"), c.title, caption, ikb([[btn("Далее →", "st:done_cutscene")]]), VIDEO_META.pravo);
     }
 

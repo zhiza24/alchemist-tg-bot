@@ -450,7 +450,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
     assert.ok(m.file.endsWith(".mp4") && fs.existsSync(m.file), "Нет файла видео: " + m.file);
     const after = api.log[api.log.indexOf(m) + 1];
     if (/\/elder_strategy_[mf]\.mp4$/.test(m.file)) assert.equal(m.text, "", "Видео Старца у костра должно быть без подписи");
-    else assert.ok(/^<b>[^\n]+<\/b>$/.test(m.text), "На видео должен быть только короткий жирный заголовок: " + m.text);
+    else assert.ok(m.text === "" && after && /^<b>[^\n]+<\/b>/.test(after.text), "Видео без подписи, жирный заголовок в тексте под ним: " + m.text);
     assert.equal(cbsV(m).length, 0, "Под видео не должно быть кнопок: " + m.file);
     assert.ok(after && after.kind === "send" && after.text.includes("смахни видео вниз"), "После видео нет отдельного текста с подсказкой: " + m.file);
     assert.ok(m.text.length <= 1000, "Подпись видео длиннее 1000 символов: " + m.file);
@@ -458,12 +458,12 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   }
   const elder = vids.find((m) => m.file.endsWith("/elder_voice_ty.mp4"));
   const elderAfter = api.log[api.log.indexOf(elder) + 1];
-  assert.ok(elderAfter.text.startsWith(CONTENT.intro.elder.text.split("\n")[0].slice(0, 20)), "В тексте после видео Старца нет текста сцены");
+  assert.ok(elderAfter.text.includes(CONTENT.intro.elder.text.split("\n")[0].slice(0, 20)), "В тексте после видео Старца нет текста сцены");
   const elderBtns = cbsV(elderAfter);
   assert.ok(elderBtns.includes("st:done_elder"), "Под видео Старца нет кнопки «Познакомиться с Героем»");
   const pravo = vids.find((m) => m.file.endsWith("/pravo.mp4"));
   const pravoAfter = api.log[api.log.indexOf(pravo) + 1];
-  assert.ok(pravoAfter.text.startsWith(CONTENT.intro.cutscene.title + " — никто не отменял"), "Нет заголовка «Право выбора» в тексте после видео");
+  assert.ok(pravoAfter.text.startsWith("<b>" + CONTENT.intro.cutscene.title.toUpperCase() + " — НИКТО НЕ ОТМЕНЯЛ</b>"), "Нет заголовка «Право выбора» в тексте после видео");
   const pravoBtns = cbsV(pravoAfter);
   assert.ok(pravoBtns.includes("st:done_cutscene"), "Под видео «Право выбора» нет кнопки «Перейти в Точку А»");
   const strat = vids.find((m) => /\/elder_strategy_[mf]\.mp4$/.test(m.file));
@@ -712,7 +712,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
     assert.ok(card, "Нет фото-заставки этапа " + stage + " с кнопкой " + cb + " в следующем сообщении");
     if (stage.startsWith("strategy_")) assert.ok(afterCard(card) && afterCard(card).text.toUpperCase().includes(title.toUpperCase()), "На заставке " + stage + " нет названия этапа");
     else {
-      assert.ok(/^<b>[^\n]+<\/b>$/.test(card.text) && card.text.toUpperCase().includes(title.toUpperCase()), "На картинке заставки " + stage + " должен быть только короткий жирный заголовок: " + card.text);
+      assert.ok(card.text === "" && afterCard(card) && /^<b>[^\n]+<\/b>/.test(afterCard(card).text.split("\n")[0]), "Картинка заставки " + stage + " без подписи, жирный заголовок в тексте под ней: " + card.text);
       assert.ok(afterCard(card).text.toUpperCase().includes(title.toUpperCase()), "В тексте после заставки " + stage + " нет названия этапа");
     }
     assert.ok(card.text.length <= 1000, "Подпись заставки " + stage + " длиннее 1000 символов");
