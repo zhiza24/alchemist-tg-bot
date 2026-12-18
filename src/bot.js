@@ -640,7 +640,7 @@ async function clearActivePoll(api, chatId, user) {
   if (user && user.activePoll && user.activePoll.msgId && typeof api.deleteMessage === "function") {
     await api.deleteMessage(chatId, user.activePoll.msgId);
   }
-  if (user) user.activePoll = null;
+  if (user) { user.activePoll = null; user.lastPoll = null; }
 }
 
 async function sendTestPoll(api, chatId, user, question, options, meta, extra = {}) {
@@ -648,10 +648,12 @@ async function sendTestPoll(api, chatId, user, question, options, meta, extra = 
   const res = await api.sendPoll(chatId, question, options, extra);
   if (res && res.poll && res.poll.id) {
     user.activePoll = {
-      pollId: res.poll.id,
+      pollId: String(res.poll.id),
       msgId: res.message_id,
       ...meta
     };
+    // Последний отправленный опрос: если запись activePoll потеряется, ответ все равно засчитается.
+    user.lastPoll = { ...user.activePoll };
   }
   return res;
 }
@@ -683,6 +685,25 @@ function wheelLabels() {
 }
 
 // ---------- STAGE 1 RENDERERS ----------
+
+async function resumeActiveTest(api, chatId, user) {
+  const t = user.activeTest;
+  switch (t.id) {
+    case "fate": return sendFateQuestion(api, chatId, user, user.gender || "f");
+    case "strategy": t.started = true; return renderStrategyQuestion(api, chatId, user, null);
+    case "childhood": return renderChildhoodQuestion(api, chatId, user, null);
+    case "wheel_init": return renderWheelInit(api, chatId, user, null);
+    case "wheel_real": return renderWheelReality(api, chatId, user, null);
+    case "dialog": return renderDialogTurn(api, chatId, user, null);
+    case "bg16": return renderBg16(api, chatId, user, null);
+    case "betray": return renderBetrayQuestion(api, chatId, user, null);
+    case "values": return renderValuesStep(api, chatId, user, null);
+    case "benefit": return renderBenefitStep(api, chatId, user, null);
+    case "wish": return renderWishGoals(api, chatId, user, null);
+    case "after_sky": return renderAfterSky(api, chatId, user, null);
+  }
+  return showCurrentStep(api, chatId, user, null);
+}
 
 async function showCurrentStep(api, chatId, user, editMsgId = null) {
   if (user.stage2.active) {
@@ -1983,12 +2004,19 @@ async function handleUpdateCore(update, api, store) {
     const optionIds = pa.option_ids;
     if (!userId || !Array.isArray(optionIds) || optionIds.length === 0) return;
     const user = await store.get(userId);
-    const ap = user.activePoll;
-    if (!ap || ap.pollId !== pollId) return;
+    let ap = user.activePoll;
+    if (ap && String(ap.pollId) !== String(pollId)) return;
+    if (!ap) {
+      // Запись об опросе пропала, а сам последний опрос еще на экране: отвечаем по нему.
+      const lp = user.lastPoll;
+      if (!lp || String(lp.pollId) !== String(pollId)) return;
+      ap = lp;
+    }
     const g = user.gender || "f";
     try {
       const oldMsgId = ap.msgId;
       user.activePoll = null;
+      user.lastPoll = null;
       if (oldMsgId && typeof api.deleteMessage === "function") {
         await api.deleteMessage(userId, oldMsgId);
       }
@@ -2761,6 +2789,9 @@ async function handleUpdateCore(update, api, store) {
       user.awaitingInput = null;
       if (!user.stage2.active && user.navView === "card_done" && user.card) {
         await restoreNav(api, chatId, user, { stepIndex: user.stepIndex, view: "card_done" });
+      } else if (!user.stage2.active && user.activeTest && user.activeTest.id && ["fate", "strategy", "childhood", "wheel_init", "wheel_real", "dialog", "bg16", "betray", "values", "benefit", "wish", "after_sky"].includes(user.activeTest.id)) {
+        // Начатый тест продолжается с текущего вопроса, а не начинается заново.
+        await resumeActiveTest(api, chatId, user);
       } else {
         await showCurrentStep(api, chatId, user, null);
       }
