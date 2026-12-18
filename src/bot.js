@@ -304,16 +304,27 @@ function sceneHeader(title) {
   return "<b>" + escHtml(noYo(String(title || "")).toUpperCase()) + "</b>";
 }
 
-async function sendSceneSplit(api, chatId, kind, filePath, title, text, replyMarkup, videoMeta = {}) {
+async function sendSceneSplit(api, chatId, kind, filePath, title, text, replyMarkup, videoMeta = {}, user = null) {
   // Картинка или видео идут чистой шапкой без подписи: заголовок один раз, в тексте под ними.
-  if (kind === "video") await api.sendVideo(chatId, filePath, "", { ...videoMeta });
-  else await api.sendPhoto(chatId, filePath, "");
-  return api.sendMessage(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
+  const ids = [];
+  let mediaMsg;
+  if (kind === "video") mediaMsg = await api.sendVideo(chatId, filePath, "", { ...videoMeta });
+  else mediaMsg = await api.sendPhoto(chatId, filePath, "");
+  if (mediaMsg && mediaMsg.message_id) ids.push(mediaMsg.message_id);
+  const textMsg = await api.sendMessage(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
+  if (textMsg && textMsg.message_id) ids.push(textMsg.message_id);
+  if (user) await setGameMessages(api, chatId, user, ids);
+  return textMsg;
 }
 
-async function sendPhotoThenText(api, chatId, filePath, caption, replyMarkup) {
-  await api.sendPhoto(chatId, filePath, "");
-  return api.sendMessage(chatId, caption, replyMarkup ? { reply_markup: replyMarkup } : {});
+async function sendPhotoThenText(api, chatId, filePath, caption, replyMarkup, user = null) {
+  const ids = [];
+  const photoMsg = await api.sendPhoto(chatId, filePath, "");
+  if (photoMsg && photoMsg.message_id) ids.push(photoMsg.message_id);
+  const textMsg = await api.sendMessage(chatId, caption, replyMarkup ? { reply_markup: replyMarkup } : {});
+  if (textMsg && textMsg.message_id) ids.push(textMsg.message_id);
+  if (user) await setGameMessages(api, chatId, user, ids);
+  return textMsg;
 }
 
 async function sendPhotoCard(api, chatId, filePath, caption, replyMarkup, fallbackCaption = "") {
@@ -642,6 +653,21 @@ async function clearActivePoll(api, chatId, user) {
   }
   if (user) { user.activePoll = null; user.lastPoll = null; }
 }
+async function clearGameMessages(api, chatId, user) {
+  if (!user || !Array.isArray(user.gameMsgIds)) return;
+  for (const id of user.gameMsgIds) {
+    if (id && typeof api.deleteMessage === "function") {
+      try { await api.deleteMessage(chatId, id); } catch (e) {}
+    }
+  }
+  user.gameMsgIds = [];
+}
+
+async function setGameMessages(api, chatId, user, msgIds) {
+  await clearGameMessages(api, chatId, user);
+  user.gameMsgIds = (Array.isArray(msgIds) ? msgIds : [msgIds]).filter(Boolean);
+}
+
 
 async function sendTestPoll(api, chatId, user, question, options, meta, extra = {}) {
   await clearActivePoll(api, chatId, user);
@@ -709,6 +735,8 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
   if (user.stage2.active) {
     return showStage2Current(api, chatId, user, editMsgId);
   }
+  // Чистим предыдущие игровые сообщения, чтобы оставался только актуальный шаг
+  if (!editMsgId) await clearGameMessages(api, chatId, user);
   user.navView = null;
   // Показан старт шага, а не итог предыдущего теста: иначе следующий экран записывался как итог.
   user.navResult = null;
@@ -1062,13 +1090,9 @@ async function renderDialogTurn(api, chatId, user, msgId) {
   const card = cards[t.idx];
   const sideLabel = card.side === "ego" ? "🌑 Тень / Защита" : "🌕 Свет / Самость";
   const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + cards.length + "\n\n" + sideLabel + "\n\n«" + genderize(card.t, g) + "»";
-  const rows = [
+  const kb = ikb([
     [btn("Не про меня", "dl:pick:" + t.idx + ":no"), btn("Иногда", "dl:pick:" + t.idx + ":mid"), btn("Про меня", "dl:pick:" + t.idx + ":yes")]
-  ];
-  if (t.idx > 0) {
-    rows.push([btn("← Назад", "dl:back")]);
-  }
-  const kb = ikb(rows);
+  ]);
   return editOrSend(api, chatId, msgId, qText, kb);
 }
 
@@ -2451,13 +2475,6 @@ async function handleUpdateCore(update, api, store) {
         }
       } else if (data === "dl:next") {
         await renderDialogTurn(api, chatId, user, msgId);
-      } else if (data === "dl:back") {
-        const t = user.activeTest;
-        if (t && t.id === "dialog" && t.idx > 0) {
-          t.idx -= 1;
-          if (Array.isArray(t.answers) && t.answers.length) t.answers.pop();
-          await renderDialogTurn(api, chatId, user, msgId);
-        }
       }
 
       // BG16
@@ -2916,11 +2933,6 @@ async function handleUpdateCore(update, api, store) {
         user.stepIndex -= 1;
         user.activeTest = null;
         user.navResult = null;
-      } else {
-        // Уже в самом начале
-        await api.sendMessage(chatId, "Ты в самом начале пути. Назад пока некуда.");
-        await store.save(userId, user);
-        return;
       }
       await showCurrentStep(api, chatId, user, null);
       await store.save(userId, user);
