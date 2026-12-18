@@ -199,7 +199,7 @@ async function applyCardChoice(api, chatId, user, idx, g) {
   });
   markStepDone(user, "cards");
   user.navView = "card_done";
-  return sendPhotoCard(
+  return sendPhotoThenText(
     api,
     chatId,
     cardImg(c),
@@ -228,7 +228,7 @@ async function sendStrategyStageIntro(api, chatId, stageKey, g) {
   const meta = STRATEGY_STAGE_META[stageKey] || STRATEGY_STAGE_META.fog;
   const title = st ? st.title + (st.sub ? " · " + st.sub : "") : "Твоя стратегия выбора";
   const body = st ? genderize(htmlToPlain(st.html), g) : "";
-  return sendPhotoCard(
+  return sendPhotoThenText(
     api,
     chatId,
     mediaPath(meta.img),
@@ -310,6 +310,11 @@ async function sendSceneSplit(api, chatId, kind, filePath, title, text, replyMar
   if (kind === "video") await api.sendVideo(chatId, filePath, header, { ...videoMeta });
   else await api.sendPhoto(chatId, filePath, header);
   return api.sendMessage(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
+}
+
+async function sendPhotoThenText(api, chatId, filePath, caption, replyMarkup) {
+  await api.sendPhoto(chatId, filePath, "");
+  return api.sendMessage(chatId, caption, replyMarkup ? { reply_markup: replyMarkup } : {});
 }
 
 async function sendPhotoCard(api, chatId, filePath, caption, replyMarkup, fallbackCaption = "") {
@@ -544,7 +549,9 @@ async function sendLongResult(api, chatId, msgId, text, replyMarkup, user, banne
   const pager = { pages, idx: 0, replyMarkup: replyMarkup || null, banner: key };
   if (user) user.resultPager = pages.length > 1 ? pager : null;
   const kb = resultCaptionKeyboard(pager);
-  return api.sendPhoto(chatId, resultBannerPath(key), pages[0], kb ? { reply_markup: kb } : {});
+  // Баннер отдельной картинкой без подписи, текст итога широким сообщением под ним.
+  await api.sendPhoto(chatId, resultBannerPath(key), "");
+  return api.sendMessage(chatId, pages[0], kb ? { reply_markup: kb } : {});
 }
 
 
@@ -658,10 +665,8 @@ async function sendWheelChart(api, chatId, chart, caption, replyMarkup, shortCap
   try {
     const extra = replyMarkup ? { reply_markup: replyMarkup } : {};
     caption = emphasizeResults(caption);
-    if (caption.replace(/<\/?b>/g, "").length <= PHOTO_CAPTION_LIMIT) {
-      return await api.sendPhoto(chatId, file, caption, extra);
-    }
-    await api.sendPhoto(chatId, file, shortCaption);
+    // Картинка колеса без подписи, текст широким сообщением под ней.
+    await api.sendPhoto(chatId, file, "");
     return await api.sendMessage(chatId, caption, extra);
   } finally {
     if (file) fs.promises.unlink(file).catch(() => {});
@@ -689,9 +694,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
     case "welcome": {
       const w = CONTENT.intro.welcome;
       // Вступление: спокойная широкая обложка игры одним аккуратным экраном
-      return api.sendPhoto(chatId, mediaPath("start_bg.jpg"), "<b>" + escHtml(noYo(w.title).toUpperCase()) + "</b>\n" + escHtml(w.author) + "\n\n" + escHtml(w.text), {
-        reply_markup: ikb([[btn("✦ " + w.btn, "st:go_init")]])
-      });
+      return sendPhotoThenText(api, chatId, mediaPath("start_bg.jpg"), "<b>" + escHtml(noYo(w.title).toUpperCase()) + "</b>\n" + escHtml(w.author) + "\n\n" + escHtml(w.text), ikb([[btn("✦ " + w.btn, "st:go_init")]]));
     }
 
     case "init": {
@@ -722,7 +725,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
         full: passportText || txt,
         raw: prof
       });
-      await sendPhotoCard(api, chatId, mediaPath(portrait), txt, null, "Твой персонаж");
+      await sendPhotoThenText(api, chatId, mediaPath(portrait), txt, null);
       return sendPassportPdf(api, chatId, user, false);
       return;
     }
@@ -1759,7 +1762,7 @@ async function restoreNav(api, chatId, user, snap) {
     const cards = CONTENT.intro.cards;
     const c = cards.find((x) => x.k === user.card) || cards[0];
     const byFate = !!(user.results.cards && String(user.results.cards.full || "").startsWith("Пусть выберет судьба"));
-    await api.sendPhoto(chatId, cardImg(c), chosenCardCaption(c, g, byFate), { reply_markup: ikb([[btn("Дальше по пути →", "st:done_cards")]]) });
+    await sendPhotoThenText(api, chatId, cardImg(c), chosenCardCaption(c, g, byFate), ikb([[btn("Дальше по пути →", "st:done_cards")]]));
     return;
   }
   if (!snap.result && snap.view === "cards_deck") {
@@ -1929,9 +1932,7 @@ async function handleUpdateCore(update, api, store) {
           });
           markStepDone(user, "cards");
           user.navView = "card_done";
-          await api.sendPhoto(userId, cardImg(c), chosenCardCaption(c, g, true), {
-            reply_markup: ikb([[btn("Дальше по пути →", "st:done_cards")]])
-          });
+          await sendPhotoThenText(api, userId, cardImg(c), chosenCardCaption(c, g, true), ikb([[btn("Дальше по пути →", "st:done_cards")]]));
         }
       } else if (ap.testId === "card") {
         const step = STAGE1_STEPS[user.stepIndex];
@@ -2061,16 +2062,16 @@ async function handleUpdateCore(update, api, store) {
         if (pg && Array.isArray(pg.pages) && pg.pages.length > 1) {
           const n = pg.pages.length;
           pg.idx = ((Number(data.split(":")[2]) || 0) % n + n) % n;
-          let editedCaption = false;
-          if (pg.banner && typeof api.editMessageCaption === "function") {
-            try {
-              await api.editMessageCaption(chatId, msgId, pg.pages[pg.idx], resultPagerKeyboard(pg));
-              editedCaption = true;
-            } catch (err) {
-              // сообщение без фото (старый итог текстом): правим текст
-            }
+          let edited = false;
+          try {
+            await api.editMessageText(chatId, msgId, pg.pages[pg.idx], { reply_markup: resultPagerKeyboard(pg) });
+            edited = true;
+          } catch (err) {
+            // старый итог, где текст был подписью к баннеру
           }
-          if (!editedCaption) await api.editMessageText(chatId, msgId, pg.pages[pg.idx], { reply_markup: resultPagerKeyboard(pg) });
+          if (!edited && typeof api.editMessageCaption === "function") {
+            await api.editMessageCaption(chatId, msgId, pg.pages[pg.idx], resultPagerKeyboard(pg));
+          }
         }
       }
 

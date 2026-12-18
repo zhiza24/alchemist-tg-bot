@@ -474,7 +474,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.equal(cbsV(stratAfter).join("|"), "str:result");
   assert.equal(((((stratAfter || {}).extra || {}).reply_markup || {}).inline_keyboard || []).flat().map((b) => b.text).join("|"), "Продолжить путь →", "Под текстом Старца у костра должна быть кнопка «Продолжить путь →»");
   assert.ok(stratBtns.includes("str:result"), "Под видео Старца в стратегии нет кнопки «Открыть результат»");
-  const stratNext = api.log[api.log.indexOf(strat) + 2];
+  const stratNext = api.log[api.log.indexOf(strat) + 3];
   assert.ok(stratNext && stratNext.text.includes("РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ ВЫБОРА"), "После видео Старца и кнопки str:result должен открываться итог стратегии");
   for (const m of api.log) assert.equal(/весь экран/.test(m.text), false, "Осталась подсказка про весь экран");
   for (const name of Object.keys(VIDEO_META)) {
@@ -656,7 +656,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.deepEqual(kb5(last5()).map((r) => r[0].callback_data), ["st:done_cards"]);
 
   await c5("st:done_cards");
-  assert.ok(api5.log.at(-2).kind === "photo" && api5.log.at(-2).file.endsWith("/scene_fog.jpg") && last5().kind === "poll", "После выбора карты должна начаться сцена Туман и сразу первый вопрос");
+  assert.ok(api5.log.at(-3).kind === "photo" && api5.log.at(-3).file.endsWith("/scene_fog.jpg") && last5().kind === "poll", "После выбора карты должна начаться сцена Туман и сразу первый вопрос");
   await t5("/back");
   assert.ok(last5().text.includes("ТВОЯ КАРТА"), "/back с первого вопроса стратегии возвращает к подтверждению выбранной карты, а не перезапускает шаг: " + last5().text.slice(0, 60));
   await t5("/back");
@@ -710,7 +710,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
     const afterCard = (m) => api.log[api.log.indexOf(m) + 1];
     const card = photos.find((m) => m.file.endsWith("/" + img) && (stage.startsWith("strategy_") ? cbs(m).length === 0 : (cbs(m).length === 0 && afterCard(m) && cbs(afterCard(m)).includes(cb))));
     assert.ok(card, "Нет фото-заставки этапа " + stage + " с кнопкой " + cb + " в следующем сообщении");
-    if (stage.startsWith("strategy_")) assert.ok(card.text.includes(title), "На заставке " + stage + " нет названия этапа");
+    if (stage.startsWith("strategy_")) assert.ok(afterCard(card) && afterCard(card).text.toUpperCase().includes(title.toUpperCase()), "На заставке " + stage + " нет названия этапа");
     else {
       assert.ok(/^<b>[^\n]+<\/b>$/.test(card.text) && card.text.toUpperCase().includes(title.toUpperCase()), "На картинке заставки " + stage + " должен быть только короткий жирный заголовок: " + card.text);
       assert.ok(afterCard(card).text.toUpperCase().includes(title.toUpperCase()), "В тексте после заставки " + stage + " нет названия этапа");
@@ -724,10 +724,10 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   const wheels = photos.filter((m) => /\/wheel_[^/]+\.png$/.test(m.file));
   assert.ok(wheels.length >= 3, "Картинка Колеса баланса должна уходить после wheel_init, wheel_real и повторного Колеса (" + wheels.length + ")");
   for (const w of wheels) assert.equal(fs.existsSync(w.file), false, "Временный PNG Колеса не удален: " + w.file);
-  const wInit = wheels.find((w) => w.text.includes("КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО"));
+  const wInit = wheels.map((w) => api.log[api.log.indexOf(w) + 1]).find((w) => w && w.text.includes("КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО"));
   assert.ok(wInit && cbs(wInit).includes("st:next"), "После оценки 8 сфер нет картинки Колеса с кнопкой «Узнать, как на самом деле»");
-  assert.ok(wheels.some((w) => w.text.includes("Итог: Колесо")), "После Колеса «как на самом деле» нет картинки сравнения");
-  assert.ok(wheels.some((w) => w.text.includes("БЫЛО И СТАЛО")), "После повторного Колеса нет картинки сравнения");
+  assert.ok(wheels.some((w) => (api.log[api.log.indexOf(w) + 1] || { text: "" }).text.includes("Итог: Колесо")), "После Колеса «как на самом деле» нет картинки сравнения");
+  assert.ok(wheels.some((w) => (api.log[api.log.indexOf(w) + 1] || { text: "" }).text.includes("БЫЛО И СТАЛО")), "После повторного Колеса нет картинки сравнения");
   console.log("  колесо: " + wheels.map((w) => w.text.split("\n")[0] + " [" + w.text.length + "]").join(" | "));
 
   // Отдельный проход: старт по кнопке, повторное нажатие, /back и возврат из книги
@@ -750,10 +750,10 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c6("card:open");
   await c6("card:pick:0");
   await c6("st:next");
-  assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_fog.jpg"), "Стратегия должна начинаться со сцены Туман");
+  assert.ok(api6.log.at(-3).kind === "photo" && api6.log.at(-3).file.endsWith("/scene_fog.jpg"), "Стратегия должна начинаться со сцены Туман");
   assert.equal(cbs(last6()).length, 0, "У сцены Туман не должно быть промежуточной кнопки");
   assert.equal(last6().kind, "poll", "Сразу под сценой Туман должен прийти первый вопрос");
-  assert.ok(api6.log.at(-2).file.endsWith("/scene_fog.jpg"));
+  assert.ok(api6.log.at(-3).file.endsWith("/scene_fog.jpg"));
   await t6("/book");
   let nB = api6.log.length;
   await c6("book:return");
@@ -765,11 +765,11 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.ok(api6.log.slice(n).some((m) => m.kind === "poll" && m.text.includes("Вопрос 2")), "Возврат из книги в середине стратегии должен вернуть текущий вопрос");
   await p6(2);
   await p6(3);
-  assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_bridge.jpg"), "Перед вопросом 4 должна показаться сцена Мост над пропастью");
+  assert.ok(api6.log.at(-3).kind === "photo" && api6.log.at(-3).file.endsWith("/scene_bridge.jpg"), "Перед вопросом 4 должна показаться сцена Мост над пропастью");
   assert.equal(cbs(api6.log.at(-2)).length, 0);
   assert.ok(last6().kind === "poll" && last6().text.includes("Вопрос 4"), "Под сценой Моста сразу вопрос 4");
   for (let i = 3; i < 7; i++) await p6(i % 4);
-  assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/fire_camp.jpg"), "Перед вопросом 8 должна показаться сцена Костер со Старцем");
+  assert.ok(api6.log.at(-3).kind === "photo" && api6.log.at(-3).file.endsWith("/fire_camp.jpg"), "Перед вопросом 8 должна показаться сцена Костер со Старцем");
   assert.equal(cbs(api6.log.at(-2)).length, 0);
   assert.ok(last6().kind === "poll" && last6().text.includes("Вопрос 8"), "Под сценой Костра сразу вопрос 8");
   for (let i = 7; i < 10; i++) await p6(i % 4);
@@ -783,7 +783,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c6("st:done_cutscene"); // wheel_init
   await c6("wi:start");
   for (let i = 0; i < 8; i++) await c6("wi:" + i + ":" + ((i % 5) + 4));
-  assert.equal(last6().kind, "photo", "После оценки 8 сфер должна прийти картинка Колеса");
+  assert.equal(api6.log.at(-2).kind, "photo", "После оценки 8 сфер должна прийти картинка Колеса");
   await c6("st:next"); // wheel_real intro
   assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_architect3.jpg") && last6().kind === "send" && cbs(last6()).includes("wr:start"), "Колесо «как на самом деле» должно начинаться с фото-заставки Зодчего");
   await c6("wr:start");
@@ -791,7 +791,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
     for (let q = 0; q < 3; q++) await p6(2);
     await c6("wr:imp:no");
   }
-  assert.equal(last6().kind, "photo", "После Колеса «как на самом деле» должна прийти картинка сравнения");
+  assert.equal(api6.log.at(-2).kind, "photo", "После Колеса «как на самом деле» должна прийти картинка сравнения");
   await c6("st:next"); // dialog intro
   assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_fire.jpg") && last6().kind === "send" && cbs(last6()).includes("dl:start"), "Диалог должен начинаться с фото-заставки Старца у костра");
   await c6("dl:start");
@@ -886,10 +886,10 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   assert.ok(portrait, "Нет портрета героя");
   assert.ok(portrait.text.length <= 1000, "Подпись портрета длиннее 1000");
   const passportMsgs = heroMsgs.filter((m) => m.kind !== "photo");
-  assert.equal(passportMsgs.length, 1, "Сразу после портрета должен прийти PDF Паспорта");
-  assert.equal(passportMsgs[0].kind, "document");
+  assert.equal(passportMsgs.length, 2, "Сразу после портрета должен прийти PDF Паспорта");
+  assert.equal(passportMsgs[1].kind, "document");
   assert.equal((((portrait.extra || {}).reply_markup || {}).inline_keyboard || []).flat().length, 0, "На портрете не должно быть кнопок-посредников");
-  const docKb = (((passportMsgs[0].extra || {}).reply_markup || {}).inline_keyboard || []).flat();
+  const docKb = (((passportMsgs[1].extra || {}).reply_markup || {}).inline_keyboard || []).flat();
   assert.equal(docKb.length, 1);
   assert.equal(docKb[0].callback_data, "st:done_hero");
   for (const m of heroMsgs) {
@@ -975,8 +975,9 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   await storeP.save(UP, u);
 
   await clickP("tbl:cards");
-  assert.equal(lastP().kind, "photo", "Итог приходит фото-шапкой");
-  assert.ok(lastP().file.endsWith("/res_banner_default.jpg"));
+  assert.equal(apiP.log.at(-2).kind, "photo", "Итог приходит фото-шапкой");
+  assert.ok(apiP.log.at(-2).file.endsWith("/res_banner_default.jpg"));
+  assert.equal(lastP().kind, "send", "Текст итога широким сообщением");
   assert.ok(lastP().text.startsWith("<b>✦ РЕЗУЛЬТАТ ТЕСТА · ВЫБОР КАРТЫ</b>"));
   assert.ok(!kbP().flat().some((b) => String(b.callback_data).startsWith("res:")), "Короткий итог без кнопок листания");
   assert.ok(kbP().flat().some((b) => b.callback_data === "tbl:back"));
@@ -985,8 +986,9 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   u = await storeP.get(UP);
   assert.ok(u.resultPager && u.resultPager.pages.length >= 2, "Длинный итог должен делиться на слайды");
   const pages = u.resultPager.pages;
-  assert.equal(lastP().kind, "photo");
-  assert.ok(lastP().file.endsWith("/res_banner_values.jpg"), "Шапка ценностей");
+  assert.equal(apiP.log.at(-2).kind, "photo");
+  assert.ok(apiP.log.at(-2).file.endsWith("/res_banner_values.jpg"), "Шапка ценностей");
+  assert.equal(lastP().kind, "send", "Текст итога широким сообщением");
   assert.equal(u.resultPager.pages.join("\n\n").replace(/<\/?b>/g, "").replace(/✦ РЕЗУЛЬТАТ ТЕСТА · СИСТЕМА ЦЕННОСТЕЙ/g, "").replace(/\s+/g, " ").trim(), (u.results.values.full).replace(/\s+/g, " ").trim(), "Слайды вместе дают весь текст итога");
   for (const p of pages) {
     assert.equal((p.match(/<b>/g) || []).length, (p.match(/<\/b>/g) || []).length, "Жирные теги закрыты на каждом слайде");
@@ -1002,7 +1004,7 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   const nBefore = apiP.log.length;
   await clickP("res:slide:1");
   assert.equal(apiP.log.length, nBefore + 1);
-  assert.equal(lastP().kind, "edit_caption", "Листание меняет подпись фото на месте, шапка остается сверху");
+  assert.equal(lastP().kind, "edit", "Листание меняет текст на месте");
   assert.equal(lastP().text, pages[1]);
   assert.equal(kbP()[0][1].text, "2 / " + pages.length);
   assert.equal(kbP()[1][0].callback_data, "tbl:back");
@@ -1048,8 +1050,9 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   await cR("str:result");
   let u = await storeR.get(UR);
   assert.ok(u.results.strategy && u.results.strategy.full, "Итог стратегии сохраняется в таблицу результатов");
-  assert.equal(lastR().kind, "photo", "Итог стратегии приходит с плоской шапкой");
-  assert.ok(lastR().file.endsWith("/res_banner_strategy.jpg"));
+  assert.equal(apiR.log.at(-2).kind, "photo", "Итог стратегии приходит с плоской шапкой");
+  assert.ok(apiR.log.at(-2).file.endsWith("/res_banner_strategy.jpg"));
+  assert.equal(lastR().kind, "send", "Текст итога широким сообщением");
   assert.ok(lastR().text.startsWith("<b>✦ РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ ВЫБОРА</b>"));
   const firstFull = u.results.strategy.full;
   const firstLead = u.results.strategy.lead;
