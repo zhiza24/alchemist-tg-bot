@@ -1978,6 +1978,11 @@ export async function handleUpdate(update, api, store) {
             const chatId = (update.callback_query && update.callback_query.message && update.callback_query.message.chat.id) || from0.id;
             if (typeof api.deleteMessage === "function") {
               for (const id of cur) if (!newIds.includes(id)) { try { await api.deleteMessage(chatId, id); } catch (e) {} }
+              // Также удаляем сообщение, на котором нажали кнопку, если оно не входит в новый экран
+              const clicked = update.callback_query && update.callback_query.message && update.callback_query.message.message_id;
+              if (clicked && !newIds.includes(clicked) && !cur.includes(clicked)) {
+                try { await api.deleteMessage(chatId, clicked); } catch (e) {}
+              }
             }
             u1.screenMsgIds = newIds;
           }
