@@ -800,10 +800,9 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
 
     case "dialog": {
       user.activeTest = { id: "dialog", idx: 0, answers: [] };
-      const de = CONTENT.intro.dialogElder;
-      const intro = CONTENT.dialog.intro.map((p) => genderize(p, g)).join("\n\n");
-      const cap = de.title + "\n\n" + genderize(de.text, g) + "\n\n" + intro;
-      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_fire.jpg"), de.title, "<b>" + escHtml(de.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(de.text, g) + "\n\n" + intro), ikb([[btn((de.btn || "Начать") + " →", "dl:start")]]));
+      const elder = (CONTENT.dialog.elderIntro || "У каждого есть привычные способы защищаться и справляться. Иногда они помогают, а иногда начинают выбирать за нас. Давай посмотрим, какие из них проявляются у тебя.");
+      const title = CONTENT.dialog.title || "Кто сейчас выбирает";
+      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_fire.jpg"), title, "<b>" + escHtml(title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(elder, g)), ikb([[btn("Начать →", "dl:start")]]));
     }
 
     case "bg16": {
@@ -1039,13 +1038,13 @@ async function renderWheelReality(api, chatId, user, msgId) {
   }
 }
 
-// ---------- DIALOG (5 TURNS) ----------
+// ---------- DIALOG (16 CARDS from triangle.js) ----------
 async function renderDialogTurn(api, chatId, user, msgId) {
   const t = user.activeTest;
   const g = user.gender || "f";
-  const turns = CONTENT.dialog.turns;
-  if (t.idx >= turns.length) {
-    const res = scoreDialog(t.answers, g, t.picks || null);
+  const cards = (CONTENT.dialog.cards || []);
+  if (t.idx >= cards.length) {
+    const res = scoreDialog(t.answers, g);
     saveResult(user, "dialog", {
       point: "Точка А",
       title: "Кто сейчас выбирает",
@@ -1060,10 +1059,13 @@ async function renderDialogTurn(api, chatId, user, msgId) {
     user.activeTest = null;
     return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
   }
-  const turn = turns[t.idx];
-  const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + turns.length + "\n" + turn.speaker + ": «" + genderize(turn.text, g) + "»";
-  const opts = turn.options.map((o) => genderize(o.text, g));
-  return sendTestPoll(api, chatId, user, qText, opts, { testId: "dialog", idx: t.idx });
+  const card = cards[t.idx];
+  const sideLabel = card.side === "ego" ? "🌑 Тень / Защита" : "🌕 Свет / Самость";
+  const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + cards.length + "\n\n" + sideLabel + "\n\n«" + genderize(card.t, g) + "»";
+  const kb = ikb([
+    [btn("Не про меня", "dl:pick:" + t.idx + ":no"), btn("Иногда", "dl:pick:" + t.idx + ":mid"), btn("Про меня", "dl:pick:" + t.idx + ":yes")]
+  ]);
+  return editOrSend(api, chatId, msgId, qText, kb);
 }
 
 // ---------- BG16 (21 Q + ECHO + 5 STYLE + 9 DEEP) ----------
@@ -2047,13 +2049,7 @@ async function handleUpdateCore(update, api, store) {
           await renderWheelReality(api, userId, user, null);
         }
       } else if (ap.testId === "dialog" && t && t.id === "dialog" && t.idx === ap.idx) {
-        const opt = CONTENT.dialog.turns[t.idx] && CONTENT.dialog.turns[t.idx].options[chosen];
-        if (opt) {
-          t.answers.push(opt.state);
-          (t.picks = t.picks || []).push(chosen);
-          t.idx += 1;
-          await editOrSend(api, userId, null, genderize(opt.outcome, g), ikb([[btn("Дальше →", "dl:next")]]));
-        }
+        // Dialog now uses inline buttons (dl:pick), not polls. Ignore legacy poll answers.
       } else if (ap.testId === "bg16" && t && t.id === "bg16") {
         if (ap.phase === "q" && t.phase === "q" && t.idx === ap.idx) {
           const code = ap.codes && ap.codes[chosen];
@@ -2426,15 +2422,28 @@ async function handleUpdateCore(update, api, store) {
       // Dialog
       else if (data === "dl:start") {
         await renderDialogTurn(api, chatId, user, msgId);
-      } else if (data.startsWith("dl:a:")) {
-        const [, , idxStr, optStr] = data.split(":");
+      } else if (data.startsWith("dl:pick:")) {
+        const parts = data.split(":");
+        const idxStr = parts[2];
+        const pick = parts[3]; // yes / mid / no
         const t = user.activeTest;
         if (t && t.id === "dialog" && Number(idxStr) === t.idx) {
-          const opt = CONTENT.dialog.turns[t.idx].options[Number(optStr)];
-          t.answers.push(opt.state);
-          (t.picks = t.picks || []).push(Number(optStr));
-          t.idx += 1;
-          await editOrSend(api, chatId, msgId, genderize(opt.outcome, g), ikb([[btn("Дальше →", "dl:next")]]));
+          const card = (CONTENT.dialog.cards || [])[t.idx];
+          if (card) {
+            t.answers.push({
+              side: card.side,
+              pick: pick,
+              wound: card.wound || card.pillar,
+              word: card.word,
+              text: card.t
+            });
+            t.idx += 1;
+            // Short side feedback before next
+            const fb = card.side === "ego"
+              ? "Это голос привычной защиты. Он когда-то помогал."
+              : "Это голос живого выбора. Он уже звучит.";
+            await editOrSend(api, chatId, msgId, fb, ikb([[btn("Дальше →", "dl:next")]]));
+          }
         }
       } else if (data === "dl:next") {
         await renderDialogTurn(api, chatId, user, msgId);
@@ -3020,3 +3029,4 @@ async function handleUpdateCore(update, api, store) {
     await api.sendMessage(chatId, "Произошла техническая пауза. Нажми «Продолжить путь», все твои ответы сохранены.", { reply_markup: MAIN_MENU });
   }
 }
+
