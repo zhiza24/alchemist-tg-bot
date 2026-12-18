@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+<head><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script src="theme.js?v=dk2"></script><script src="sound.js?v=7"></script>
+<script src="flow.js?v=m13"></script><script src="opening.js?v=opening2"></script>
+<script src="route.js?v=m17"></script><script src="profile-layer.js?v=art2"></script><script src="research-ledger.js?v=9"></script><script src="personal-synthesis.js?v=1"></script>
+<script src="route-gate.js?v=sw2"></script><script src="gender.js?v=2"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="upd.js?v=1794512684"></script><title>Круг тени и опоры</title>
+<link rel="icon" href="favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@500;600;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="g.css?v=1f19"><link rel="stylesheet" href="nav.css?v=map1">
+<style>
+.bt{max-width:460px;margin:0 auto;padding:calc(68px + env(safe-area-inset-top)) 18px 128px;color:#f4ecdf;font:500 17px/1.5 Manrope,sans-serif}
+.bt h1{font:700 28px/1.15 'Cormorant Garamond',serif;color:#f0c870;margin:0 0 10px;text-align:center}
+.bw-intro-hero{position:relative;margin:0 auto 14px;border-radius:18px;overflow:hidden;border:1px solid #9e783a;background:#0e0905;box-shadow:0 16px 38px rgba(0,0,0,.58);aspect-ratio:9/13;max-height:420px}
+.bw-intro-hero img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 46%}
+.bw-intro-hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(14,9,5,.86) 100%);pointer-events:none}
+.bw-intro-cap{position:absolute;left:14px;right:14px;bottom:12px;z-index:2;text-align:center;font:600 12px/1.4 Manrope,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#f0c870}
+.bw-elder{border:1px solid #9e783a;border-radius:18px;padding:18px 16px;background:linear-gradient(145deg,rgba(48,34,19,.95),rgba(20,14,8,.96));box-shadow:inset 0 0 28px rgba(201,164,106,.08);margin-bottom:14px}.bw-elder-tag{font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-align:center;color:#c9a46a;margin-bottom:8px}.bw-elder p{font-size:15px;line-height:1.6;margin:10px 0}.bw-elder .lead{font-size:16px}
+.bt h2{font:700 25px/1.2 'Cormorant Garamond',serif;color:#f0c870;margin:22px 0 8px}
+.bt h3{font:700 19px/1.3 Manrope,sans-serif;color:#f0c870;margin:15px 0 6px}
+.bt p{line-height:1.55}.bt .lead{margin:0 0 14px;color:#f4ecdf;text-align:left}.bw-elder p{text-align:left}.bw-elder h1{text-align:left}
+.bt .mute{color:#c9a46a;font-size:14px;text-align:center}
+.bt .go{display:block;width:100%;box-sizing:border-box;margin:16px 0 0;padding:15px 18px;border:0;border-radius:999px;background:linear-gradient(#ffe9a8,#e0a940 55%,#a8692a);color:#2a1606;font:800 17px Manrope,sans-serif}
+.bt .quiet{display:block;margin:14px auto 0;background:none;border:0;color:#c9a46a;text-decoration:underline;text-underline-offset:3px;font:600 14px Manrope,sans-serif;text-align:center;width:100%}
+.bw-card{touch-action:pan-y;transition:transform .22s ease,opacity .22s ease,border-color .22s ease,box-shadow .22s ease;will-change:transform,opacity}.bw-card.bw-swipe-left{transform:translateX(-42px) rotate(-2deg);opacity:.28;border-color:#b97870;box-shadow:0 0 24px rgba(185,120,112,.24)}.bw-card.bw-swipe-right{transform:translateX(42px) rotate(2deg);opacity:.28;border-color:#d9c58f;box-shadow:0 0 24px rgba(217,197,143,.28)}.bw-choice{cursor:pointer}.bw-choice:active{border-color:#f0c870;background:rgba(240,200,112,.12)}
+.bw-actions{display:grid;grid-template-columns:1fr;gap:10px;margin-top:14px}
+.bw-actions button{border:1px solid rgba(201,164,106,.45);background:rgba(33,23,14,.85);color:#f4ecdf;border-radius:14px;padding:15px 16px;font:500 17px/1.5 Manrope,sans-serif;text-align:left;min-height:58px;transition:border-color .2s,background .2s}
+.bw-actions button.sel{border-color:#f0c870;background:rgba(240,200,112,.16);box-shadow:0 0 18px rgba(240,200,112,.22)}
+.bw-res-card{border:1px solid rgba(201,164,106,.45);border-radius:16px;padding:16px 18px;margin:14px 0;background:rgba(33,23,14,.8)}.bw-res-card h2{font:700 22px/1.25 'Cormorant Garamond',serif;margin:0 0 8px;color:#f0c870}.bw-res-bad{border-color:#b97870}.bw-res-bad h2{color:#e8a397}.bw-short{margin:0;padding-left:20px}.bw-short li{font:500 18px/1.55 Manrope,sans-serif;color:#f4ecdf;margin:4px 0}.bw-res-card p{font-size:17px;color:#f4ecdf;margin:0}.bw-res-ins p{margin:0 0 12px!important;font:500 17px/1.6 Manrope,sans-serif}.bw-ins-l{margin:14px 0 6px!important}.bw-ins-k{display:block;font:800 12px/1.3 Manrope,sans-serif;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}.bw-ins-sh{color:#d9a77a}.bw-ins-sp{color:#f6c768}.bw-ins-l b{font:700 24px/1.25 'Cormorant Garamond',serif;color:#f0c870}.bw-ins-l i{font:700 14px Manrope,sans-serif;font-style:normal;color:#c9a46a;margin-left:6px;white-space:nowrap}.bw-res-key{font:500 17px/1.55 Manrope,sans-serif;color:#f4ecdf;margin:6px 0 14px}.bw-more{margin:10px 0 16px}.bw-more summary{color:#c9a46a;font:600 15px Manrope,sans-serif;cursor:pointer;text-align:center;text-decoration:underline;text-underline-offset:3px;list-style:none}
+.bw-mid{display:block;margin:10px auto 0;background:none;border:0;color:#c9a46a;font:500 14px Manrope;padding:8px}
+.bw-progress{height:6px;background:#3a2a18;border-radius:8px;overflow:hidden;margin:8px 0 12px}.bw-progress i{display:block;height:100%;background:#e0a940}
+.bw-sector{margin:20px 0}.bw-sector article{padding:12px 0;border-top:1px solid #6a4e28}
+.bw-sector h3{font-size:18px;color:#f0c870;margin:12px 0 5px}
+.bw-sector p{font-size:16px;line-height:1.55;margin:5px 0}
+.bw-why{color:#c9a46a}.bw-result-intro{font-size:16px;line-height:1.6}
+.bw-reveal-status{text-align:center;color:#f0c870;font:600 14px/1.5 Manrope,sans-serif;margin:10px 0 4px}
+.bw-skip-anim{display:inline-block;margin-left:8px;background:none;border:1px solid rgba(201,164,106,.5);border-radius:999px;color:#c9a46a;font:600 12px Manrope,sans-serif;padding:3px 10px;cursor:pointer}
+.bw-reveal-body{opacity:0;max-height:0;overflow:hidden;transform:translateY(10px);transition:opacity .7s ease,transform .7s ease}
+.bw-reveal-body.is-shown{opacity:1;max-height:none;overflow:visible;transform:none}
+</style>
+</head>
+<body data-page="task"><main class="bt" id="bt"></main>
+<script src="engine.js?v=arch1"></script><script src="texts.js?v=m34"></script><script src="texts_fr.js?v=mf2"></script>
+<script src="result-card.js?v=acc2"></script><script src="part1.js?v=p1"></script><script src="nav.js?v=m28"></script><script src="support.js?v=wish1"></script>
+<script src="betraywheel.js?v=mh4"></script>
+<script>
+(function(){
+'use strict';
+var KEY='alch_v5_profile',AGAIN=!!window.GRetake,box=document.getElementById('bt');
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
+function save(P){if(window.GPro)GPro.save(P);else if(window.GProfile)GProfile.save(P);else localStorage.setItem(KEY,JSON.stringify(P));return true}
+function Pget(){var P=load();P.betray=P.betray||{};return P}
+function seed(P){return String(P.name||'')+'|'+String(P.birth||'')+'|betray-wheel-v2'}
+var P0=Pget(),old=AGAIN?P0.betray.draftEnd:P0.betray.draft,validDraft=!!(old&&old.version===3&&Array.isArray(old.order)&&old.order.length===GBW.QUESTIONS.length&&old.answers);
+var order=validDraft?old.order:GBW.ordered(seed(P0)).map(function(q){return q.id});
+var answers=validDraft?old.answers:{},index=validDraft&&Number.isInteger(old.i)?old.i:0;
+var choosing=false;
+function current(){return GBW.QUESTIONS.filter(function(q){return q.id===order[index]})[0]}
+function persist(){var P=Pget();P.betray[AGAIN?'draftEnd':'draft']={version:3,i:index,order:order,answers:answers,at:Date.now()};return save(P)}
+function tick(){if(window.GSound&&!GSound.isOn())return;try{var C=window.AudioContext||window.webkitAudioContext;if(!C)return;var c=new C(),o=c.createOscillator(),g=c.createGain();o.frequency.value=660;g.gain.value=.035;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.045)}catch(e){}}
+function progress(){return GBW.progress(answers)}
+function wheel(labels,size,reveal){return GBW.svg(answers,{labels:!!labels,reveal:!!reveal,size:size||310})}
+function intro(){
+ GBW.css();var n=progress();
+ box.innerHTML='<div class="bw-intro-hero"><img src="img/betray_intro.jpg?v=1" alt="Круг тени и опоры"><span class="bw-intro-cap">Тень и опора · две половины одного круга</span></div><section class="bw-elder"><h1>Круг тени и опоры</h1><p class="lead">'+GBW.intro()+'</p><p>— Не ищи правильный ответ. Вспоминай, как ты поступаешь в обычной жизни, особенно когда '+GG('устал','устала')+', волнуешься, чего-то ждешь от других или берешься за важное дело.</p><p>— Смотри на конкретную ситуацию, а не на то, каким человеком тебе хотелось бы быть.</p><p>— Слева на карте — привычные способы отодвигать себя, справа — твои опоры. Пока ты отвечаешь, закрашиваются только секторы. Названия откроются в финале.</p><p>— Если оба варианта тебе знакомы, так и отметь. Если ни один не подходит, пропусти ситуацию.</p></section><button class="go" id="go">'+(n?'Продолжить':'Начать')+'</button>'+(AGAIN?'':'<button class="quiet" id="skip">Пропустить</button>');
+ document.getElementById('go').onclick=function(){tick();persist();draw()};
+ var sk=document.getElementById('skip');if(sk)sk.onclick=function(){finish(true)};
+}
+function choose(value,btn){var q=current();if(!q||choosing)return;choosing=true;box.querySelectorAll('[data-v]').forEach(function(x){x.classList.toggle('sel',x===btn)});if(window.GSound&&GSound.rustle)GSound.rustle();else tick();setTimeout(function(){answers[q.id]=value;index++;persist();draw();window.scrollTo(0,0)},380)}
+function step(){
+ choosing=false;
+ var q=current(),n=progress(),html='<p class="mute">Ситуация '+(index+1)+' из '+order.length+'</p><div class="bw-progress"><i style="width:'+(n/order.length*100)+'%"></i></div>'+wheel(false,220,false)+'<!--Q-->';
+ var prev=answers[q.id],ab=[['left',q.left],['right',q.right]],hs=0;String(q.id).split('').forEach(function(c){hs=(hs*31+c.charCodeAt(0))>>>0});if(hs%2)ab.reverse();
+ var qh='<section class="bw-card"><h1 style="font-size:22px;line-height:1.4">'+GBW.gf(q.text)+'</h1><div class="bw-actions">'+ab.map(function(o){return '<button type="button" data-v="'+o[0]+'"'+(prev===o[0]?' class="sel"':'')+'>'+GBW.gf(o[1])+'</button>'}).join('')+'<button type="button" data-v="both"'+(prev==='both'?' class="sel"':'')+'>Бывает по-разному</button><button type="button" data-v="none"'+(prev==='none'?' class="sel"':'')+'>Ни один не подходит</button></div></section>';
+ html=html.replace('<!--Q-->',qh);
+ if(index>0)html+='<button type="button" class="quiet" id="back">Назад</button>';
+ box.innerHTML=html;
+ box.querySelectorAll('[data-v]').forEach(function(b){b.onclick=function(){choose(b.getAttribute('data-v'),b)}});
+ var bk=document.getElementById('back');if(bk)bk.onclick=function(){index=Math.max(0,index-1);persist();draw();window.scrollTo(0,0)};
+}
+function legacyFields(rec){
+ var sh={},sp={},map={perf:'perf',please:'please',numb:'numb',detach:'detach',over:'over',ctrl:'ctrl'},support={perf:'enough',please:'bound',numb:'alive',detach:'near',over:'care',ctrl:'trust'};
+ rec.sectors.forEach(function(s){var neg=0,pos=0,den=0;s.forms.forEach(function(f){if(!f.answered)return;neg+=(f.shadow.score||0)*f.answered;pos+=(f.support.score||0)*f.answered;den+=f.answered});if(!den)return;var nv=Math.round(neg/den/100*3),pv=Math.round(pos/den/100*3);if(nv)sh[map[s.id]]=nv;if(pv)sp[support[s.id]]=pv});
+ rec.sh=sh;rec.sp=sp;
+}
+var BWSEC={
+perf:['За этим обычно стоит желание защитить себя от ошибки и критики: кажется, что безупречный результат убережет.','Ты умеешь вовремя сказать себе «достаточно» и идти дальше.'],
+please:['За этим обычно стоит желание сохранить связь: кажется, что тебя будут ценить, пока с тобой легко и удобно.','Ты умеешь говорить о своем и при этом сохранять отношения.'],
+numb:['За этим обычно стоит желание не встречаться с тяжелым чувством: занять себя проще, чем почувствовать.','Ты умеешь замечать, что с тобой происходит, и понимать, что тебе нужно.'],
+detach:['За этим обычно стоит привычка надеяться только на себя: открыться и попросить кажется рискованным.','Ты умеешь открываться близким и принимать поддержку.'],
+over:['За этим обычно стоит ощущение, что тепло и место рядом с людьми нужно заслужить делами.','Ты умеешь заботиться о других, не забывая про свои силы.'],
+ctrl:['За этим обычно стоит тревога перед неизвестностью: когда все в твоих руках, спокойнее.','Ты умеешь делать свою часть и доверять остальному.']};
+function bwInsight(rec,esc){var rows=[];(rec.sectors||[]).forEach(function(sec){var o=GBW.S.filter(function(x){return x.id===sec.id})[0];if(!o)return;var n=0,p=0,d=0;(sec.forms||[]).forEach(function(f){if(!f.answered)return;n+=(f.shadow.score||0)*f.answered/100;p+=(f.support.score||0)*f.answered/100;d+=f.answered});if(d)rows.push({o:o,n:Math.round(n),p:Math.round(p),d:d,nv:n/d,pv:p/d})});
+ if(!rows.length)return '';
+ var sh=rows.filter(function(r){return r.nv>=.5}).sort(function(a,b){return b.nv-a.nv||b.n-a.n}),sp=rows.filter(function(r){return r.pv>=.5}).sort(function(a,b){return b.pv-a.pv||b.p-a.p});
+ var h='<section class="bw-res-card bw-res-ins"><h2>Что показал круг</h2>';
+ if(sh.length){var t=sh[0];h+='<p class="bw-ins-l"><span class="bw-ins-k bw-ins-sh">Где ты чаще всего отодвигаешь себя</span><b>'+esc(t.o.t)+'</b> <i>'+t.n+' из '+t.d+'</i></p><p>'+esc(GBW.gf(BWSEC[t.o.id][0]))+(sh[1]?' Похожее происходит и в сфере «'+esc(sh[1].o.t)+'».':'')+'</p>'}
+ else h+='<p>Ни в одной сфере теневой способ не перевешивает: в большинстве ситуаций ты остаешься на своей стороне.</p>';
+ var su=sp.filter(function(r){return !sh.length||r.o.id!==sh[0].o.id})[0];
+ if(su){h+='<p class="bw-ins-l"><span class="bw-ins-k bw-ins-sp">Твоя самая сильная опора</span><b>'+esc(su.o.m.t)+'</b> <i>'+su.p+' из '+su.d+'</i></p><p>'+esc(GBW.gf(BWSEC[su.o.id][1]))+(sh.length?' Эту опору можно брать с собой и туда, где включается «'+esc(sh[0].o.t.toLowerCase())+'».':'')+'</p>'}
+ else h+='<p>Опоры пока только складываются, и путь поможет их укрепить.</p>';
+ return h+'</section>'}
+var BWTX=GBW.TX;
+function result(){
+ var rec=GBW.result(answers);legacyFields(rec);
+ var html='<p class="mute">Все ситуации пройдены</p><h1>Твоя карта способов реагирования</h1>'+wheel(true,360,true);
+ html+='<p class="bw-reveal-status" id="bwRevealStatus">Проявляем надписи на обеих половинах круга… <button type="button" class="bw-skip-anim" id="bwSkipAnim">Показать выводы</button></p>';
+ html+='<div class="bw-reveal-body" id="bwRevealBody">';
+ var bad=[],good=[];(rec.sectors||[]).forEach(function(sec){(sec.forms||[]).forEach(function(f){var t=BWTX[f.id];if(f.shadow.score>=50)bad.push([f.shadow.score,GBW.gf(t?t[0]:f.shadow.title),GBW.gf(t?t[2]:f.support.title)]);if(f.support.score>=50)good.push([f.support.score,GBW.gf(t?t[1]:f.support.title)])})});bad.sort(function(a,b){return b[0]-a[0]});good.sort(function(a,b){return b[0]-a[0]});
+ var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};var li=function(a){return '<ul class="bw-short">'+a.map(function(x){return '<li>'+esc(x[1])+'</li>'}).join('')+'</ul>'};
+ html+='<section class="bw-res-card bw-res-bad"><h2>Где ты привычно отодвигаешь себя</h2>'+(bad.length?li(bad):'<p>Мест, где ты привычно отодвигаешь себя, почти нет.</p>')+'</section>';
+ html+='<section class="bw-res-card bw-res-good"><h2>Где ты уже опираешься на себя</h2>'+(good.length?li(good):'<p>Опоры пока только складываются, и путь поможет их укрепить.</p>')+'</section>';
+ if(bad.length)html+='<p class="bw-res-key">С чего можно начать: '+esc(bad[0][2])+'.</p>';
+ html+='<details class="bw-more"><summary>Подробнее по каждой ситуации</summary>'+GBW.legend()+GBW.detailsHtml(rec,GBW.gf)+'</details>';
+ html+='<button class="go" id="go">'+(AGAIN?'Вернуться к итогам':'Дальше')+'</button></div>';
+ box.innerHTML=html;
+ var bodyEl=document.getElementById('bwRevealBody'),statusEl=document.getElementById('bwRevealStatus');
+ if(window.GResultCard&&bodyEl){
+  var support=[],shadow=[],evidence=[];
+  (rec.sectors||[]).forEach(function(sec){(sec.forms||[]).forEach(function(f){
+   if(typeof f.support.score==='number'&&f.support.score>=50)support.push(GBW.gf(f.support.title));
+   if(typeof f.shadow.score==='number'&&f.shadow.score>=50)shadow.push(GBW.gf(f.shadow.title));
+  })});
+  GBW.QUESTIONS.forEach(function(q){var v=answers[q.id],label=v==='left'?GBW.gf(q.left):v==='right'?GBW.gf(q.right):v==='both'?'Оба способа бывают':v==='none'?'Ни один не подходит':'Нет ответа';evidence.push(GBW.gf(q.text)+' — '+label)});
+  GResultCard.attachDiaryBar(bodyEl,{id:AGAIN?'betray_end':'betray_start',step:'betray.html',title:AGAIN?'Повторная карта самоподдержки и реакций':'Круг тени и опоры',passed:AGAIN?'Финал':'Точка 0',lead:'Карта показывает, какие способы ты выбирал в похожих ситуациях. Полоски помогают сравнить ответы и не оценивают тебя как человека.',strong:support.join(' · '),insight:shadow.join(' · '),insightLabel:'Где ты можешь отодвигать себя ради привычной защиты',insightMore:GBW.detailsHtml(rec,GBW.gf),answers:evidence,at:rec.completedAt||Date.now()});
+ }
+ var revealTimer=null;
+ function showBody(){if(revealTimer){clearTimeout(revealTimer);revealTimer=null}if(statusEl)statusEl.hidden=true;if(bodyEl)bodyEl.classList.add('is-shown')}
+ var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(reduced)showBody();else revealTimer=setTimeout(showBody,1850);
+ var skipBtn=document.getElementById('bwSkipAnim');if(skipBtn)skipBtn.onclick=showBody;
+ document.getElementById('go').onclick=function(){finish(false,rec)};
+}
+function finish(skipped,rec){
+ tick();var P=Pget(),B=P.betray;
+ if(skipped){B.skipped=Date.now();save(P);if(AGAIN){location.href='slot.html?id=compare';return}location.href=window.GRoute?GRoute.advance():'tasks.html';return}
+ rec=rec||GBW.result(answers);legacyFields(rec);rec.at=Date.now();rec.v=3;
+ if(AGAIN){if(B.end){(B.history=B.history||[]).push(B.end)}B.end=rec;delete B.draftEnd}
+ else{if(B.start){(B.history=B.history||[]).push(B.start)}B.start=rec;B.done=Date.now();delete B.draft;B.picked=GBW.legacyPicked(rec)}
+ if(window.GProfile)try{GProfile.saveResult('betrayWheel',rec,answers,{profile:P})}catch(e){}
+ save(P);
+ if(!window.GReview&&window.GResearchLedger&&window.GRoute){var routeState=GRoute.status('betray.html',P);if(routeState==='current'||routeState==='done'){GResearchLedger.captureStep('betray.html',P);save(P)}}
+ if(AGAIN){location.href='slot.html?id=compare';return}
+ location.href=window.GRoute?GRoute.advance():'tasks.html';
+}
+function draw(){if(index>=order.length){result();return}if(index<0)index=0;if(!document.getElementById('bt').dataset.started){intro();document.getElementById('bt').dataset.started='1';return}step()}
+GBW.css();draw();
+})();
+</script>
+</main></body></html>

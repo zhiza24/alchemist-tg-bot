@@ -1,0 +1,197 @@
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { execFile } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { MEDIA_DIR, genderize, noYo } from "./content.js";
+import { PASSPORT, calculatePassport, arcanaTitle } from "./passport.js";
+const FONT_DIR = "/usr/share/fonts/truetype/sand-box/google";
+const MANROPE = path.join(FONT_DIR, "Manrope", "Manrope-VariableFont_wght.ttf");
+const CORMORANT = path.join(FONT_DIR, "Cormorant Garamond", "CormorantGaramond-VariableFont_wght.ttf");
+const CORMORANT_IT = path.join(FONT_DIR, "Cormorant Garamond", "CormorantGaramond-Italic-VariableFont_wght.ttf");
+import { parseBirthDate } from "./scoring.js";
+
+function isF(gender) { return gender === "f" || gender === "ж"; }
+function natureName(k, gender) { const a = PASSPORT.nature.A[k]; return isF(gender) ? a.nameF : a.name; }
+function say(text, gender) {
+  const pair = PASSPORT.genderedTexts && PASSPORT.genderedTexts[text];
+  const t = pair ? (isF(gender) ? pair.f : pair.m) : text;
+  return genderize(t, gender);
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function furl(p) { return pathToFileURL(p).href; }
+
+export function safeFileName(name) {
+  const s = String(name || "Герой").replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+  return s || "Герой";
+}
+
+function arcanaBlocks(id, position, gender) {
+  const a = PASSPORT.arcana[id - 1];
+  const h = [];
+  h.push('<div class="sub"><div class="lbl">' + (position ? "Ресурс в этой области" : "Ресурс") + "</div><p>" + esc(say(a.resource, gender)) + "</p></div>");
+  h.push('<div class="sub shadow"><div class="lbl">' + (position ? "Возможная тень в этой области" : "Возможная тень") + "</div><p>" + esc(say(a.shadow, gender)) + "</p></div>");
+  h.push('<div class="sub"><div class="lbl">Внутреннее противоречие</div><p>' + esc(say(a.inner_conflict, gender)) + "</p></div>");
+  h.push('<div class="sub last"><div class="lbl">Что можно заметить</div><ul>' + a.behavior.map((t) => "<li>" + esc(say(t, gender)) + "</li>").join("") + "</ul></div>");
+  return h.join("\n");
+}
+
+const CSS = `
+@font-face{font-family:Manrope;src:url("__MANROPE__");font-weight:400}
+@font-face{font-family:"Cormorant Garamond";src:url("__CORM__");font-weight:600}
+@font-face{font-family:"Cormorant Garamond";src:url("__CORMIT__");font-weight:600;font-style:italic}
+@page{
+  size:148mm 210mm;margin:13mm 11mm 15mm 11mm;background:#0f0d14;
+  @bottom-left{content:"Путь современного Алхимика · Майя Явь";font-family:Manrope;font-size:7.5pt;color:#8f826d;letter-spacing:.04em}
+  @bottom-right{content:counter(page);font-family:Manrope;font-size:8pt;color:#d9b26a}
+}
+@page:first{@bottom-left{content:""}@bottom-right{content:""}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#0f0d14;color:#f3ead8;font-family:Manrope,sans-serif;font-size:12.5pt;line-height:1.55;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+p{margin:0 0 3mm}
+.cover{page-break-after:always;text-align:center;padding-top:1mm}
+.eyebrow{font-weight:700;font-size:8.5pt;letter-spacing:.32em;color:#d9b26a;text-transform:uppercase}
+.frame{margin:4mm auto 3mm;width:50mm;height:62mm;border-radius:8mm;padding:1.6mm;background:linear-gradient(160deg,#f6c768,#8a5a20 55%,#f6c768);box-shadow:0 0 14mm rgba(246,199,104,.28)}
+.frame img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 18%;border-radius:6.6mm;border:.5mm solid #0f0d14}
+h1.big{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:40pt;line-height:1;margin:0 0 2mm;color:#f6c768}
+.who{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:21pt;color:#fff3d6;margin:0}
+.bd{font-size:10.5pt;color:#b8ab96;letter-spacing:.12em;margin-top:.5mm}
+.orn{display:flex;align-items:center;justify-content:center;gap:3mm;margin:3mm auto;color:#d98a2b;font-size:10pt}
+.orn:before,.orn:after{content:"";display:block;width:26mm;height:.3mm}
+.orn:before{background:linear-gradient(90deg,transparent,#d9b26a)}
+.orn:after{background:linear-gradient(90deg,#d9b26a,transparent)}
+.pill{display:inline-block;border:1px solid rgba(246,199,104,.45);border-radius:5mm;background:#191522;padding:3mm 6mm;margin:1mm 0;max-width:118mm}
+.pill .k{font-size:7.8pt;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#d9b26a}
+.pill .v{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:19pt;color:#f6c768;line-height:1.1;margin:.5mm 0 1mm}
+.pill .e{font-size:10pt;color:#f3ead8;line-height:1.45}
+.badge{display:inline-block;margin-top:3mm;padding:1.8mm 6mm;border-radius:999px;background:linear-gradient(135deg,#f6c768,#d98a2b);color:#2a1606;font-weight:800;font-size:11pt}
+.sign{margin-top:4mm;font-size:9pt;letter-spacing:.16em;text-transform:uppercase;color:#b8ab96}
+.sec-head{margin:0 0 5mm;padding-bottom:3mm;border-bottom:.3mm solid rgba(246,199,104,.35);break-after:avoid}
+.sec-head .k{font-size:8pt;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#d9b26a}
+.sec-head h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:30pt;line-height:1.05;margin:1mm 0 0;color:#f6c768}
+.sec-head .s{font-size:10.5pt;color:#b8ab96;margin-top:1.5mm}
+.hero-line{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:24pt;color:#fff3d6;line-height:1.1;margin:0 0 2mm}
+.lead{font-weight:700;font-size:13pt;color:#f6c768}
+.card{background:#191522;border:1px solid rgba(246,199,104,.32);border-radius:4.5mm;padding:5mm 5.5mm;margin:0 0 5mm}
+.card.keep{break-inside:avoid}
+h3{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:18pt;color:#f6c768;margin:5mm 0 2mm;break-after:avoid}
+.lbl{font-size:8pt;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:#d9b26a;margin:0 0 1mm;break-after:avoid}
+.sub{margin:0 0 3.5mm;break-inside:avoid}
+.sub.last{margin-bottom:0}
+.sub p{margin:0}
+.sub.shadow .lbl{color:#c9a27a}
+ul{margin:0;padding:0 0 0 5mm}
+li{margin:0 0 1.4mm;padding-left:1mm}
+li::marker{color:#d98a2b}
+.facet-feat{margin:0 0 3mm;break-inside:avoid;padding:2.5mm 3.5mm;border-left:.8mm solid rgba(217,138,43,.7);background:rgba(246,199,104,.05);border-radius:0 3mm 3mm 0}
+.facet-feat b{color:#f6c768}
+.facet-feat .t{color:#b8ab96;font-size:10.5pt}
+.way{margin-top:1mm;padding:3mm 4mm;border-radius:3mm;background:rgba(246,199,104,.09);border:1px dashed rgba(246,199,104,.4);font-weight:600;break-inside:avoid}
+.fhead{margin:0 0 1.5mm;break-after:avoid}
+.fno{display:inline-block;font-weight:800;font-size:8.5pt;letter-spacing:.16em;color:#2a1606;background:linear-gradient(135deg,#f6c768,#d98a2b);border-radius:999px;padding:.8mm 3mm}
+.ftitle{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;font-size:21pt;color:#fff3d6;line-height:1.1;break-after:avoid}
+.farc{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:16pt;color:#f6c768;margin:0 0 2mm;break-after:avoid}
+.ctx{font-style:italic;font-family:"Cormorant Garamond",Georgia,serif;font-size:14pt;color:#e6d8bd;margin:0 0 3.5mm}
+.newpage{break-before:page}
+.notice{margin-top:4mm;font-size:9.5pt;color:#b8ab96;font-style:italic}
+`;
+
+export function buildPassportHtml(user, gender = "f") {
+  const ps = calculatePassport(user.birth);
+  if (!ps) return null;
+  const female = isF(gender);
+  const name = user.name || (female ? "Героиня" : "Герой");
+  const bd = parseBirthDate(user.birth);
+  const birth = bd ? bd.formatted : String(user.birth || "");
+  const portrait = path.join(MEDIA_DIR, female ? "hero_f_portrait.jpg" : "hero_m_portrait.jpg");
+  const A = ps.positions.A;
+  const arc = PASSPORT.arcana[A - 1];
+  const essence = say(String(arc.resource || ""), gender).split(/(?<=\.)\s/)[0];
+  const N = PASSPORT.nature;
+  const nat = N.A[ps.nature.primary];
+  const natName = natureName(ps.nature.primary, gender);
+  const css = CSS.replace("__MANROPE__", furl(MANROPE)).replace("__CORM__", furl(CORMORANT)).replace("__CORMIT__", furl(CORMORANT_IT));
+  const out = [];
+  out.push('<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Паспорт героя</title><style>' + css + "</style></head><body>");
+  out.push('<section class="cover">');
+  out.push('<div class="eyebrow">Путь современного Алхимика</div>');
+  out.push('<div class="frame"><img src="' + furl(portrait) + '" alt=""></div>');
+  out.push('<h1 class="big">Паспорт героя</h1>');
+  out.push('<div class="who">' + esc(name) + "</div>");
+  out.push('<div class="bd">' + esc(birth) + "</div>");
+  out.push('<div class="orn">✦</div>');
+  out.push('<div class="pill"><div class="k">Твой основной ресурс</div><div class="v">' + A + " · " + esc(arcanaTitle(A, gender)) + '</div><div class="e">' + esc(essence) + "</div></div><br>");
+  out.push('<div class="badge">Твоя природа · ' + esc(natName) + "</div>");
+  out.push('<div class="sign">Майя Явь · Персональная расшифровка</div>');
+  out.push("</section>");
+  out.push("<section>");
+  out.push('<div class="sec-head"><div class="k">Паспорт героя · раздел 1</div><h2>Твоя природа</h2></div>');
+  out.push('<div class="card">');
+  out.push('<div class="lbl">Твой исходный профиль</div>');
+  out.push('<div class="hero-line">' + esc(natName) + "</div>");
+  out.push('<p class="lead">' + esc(genderize(nat.lead, gender)) + "</p>");
+  for (const t of nat.text) out.push("<p>" + esc(genderize(t, gender)) + "</p>");
+  out.push("<p style=\"margin:0\">" + esc(genderize(nat.tool, gender)) + "</p>");
+  out.push("</div>");
+  out.push('<div class="card keep"><div class="lbl">Как это проявляется</div><ul>' + nat.shows.map((t) => "<li>" + esc(genderize(t, gender)) + "</li>").join("") + "</ul></div>");
+  out.push('<div class="card keep"><div class="sub"><div class="lbl">На что стоит обратить внимание</div><p>' + esc(genderize(nat.risk, gender)) + "</p></div>");
+  out.push('<div class="sub last"><div class="lbl">Что поможет переключиться</div><p>' + esc(genderize(nat.turn, gender)) + "</p></div></div>");
+  out.push('<div class="way" style="margin-bottom:5mm"><span class="lbl">Подходящая стратегия</span><br>' + esc(genderize(nat.way, gender)) + "</div>");
+  out.push("<h3>Дополнительные особенности</h3>");
+  out.push('<div class="card">');
+  for (const [role, label] of N.FAC) {
+    const k = ps.nature.facets[role];
+    out.push('<div class="facet-feat"><b>' + esc(label) + "</b> — " + esc(natureName(k, gender)) + ' <span class="t">· ' + esc(N.A[k].mech.toLowerCase()) + "</span>");
+    out.push("<div>" + esc(genderize((N.FACET_COPY[role] && N.FACET_COPY[role][k]) || "", gender)) + "</div>");
+    out.push('<div class="t">Что поможет переключиться: ' + esc(genderize((N.FACET_TURN[role] && N.FACET_TURN[role][k]) || "", gender)) + "</div></div>");
+  }
+  const d = N.DT[ps.nature.facets.decision];
+  out.push('<div class="facet-feat" style="margin:0"><b>Принятие решений</b> — ' + esc(genderize(d.name, gender)) + "<div>" + esc(genderize(d.text, gender)) + "</div></div>");
+  out.push("</div>");
+  out.push('<div class="card">');
+  out.push('<p class="ctx" style="margin-bottom:1mm">Твоя дата рождения хранит главный образ героя, в котором тебе легче всего раскрываться</p>');
+  out.push('<div class="hero-line">' + A + " · " + esc(arcanaTitle(A, gender)) + "</div>");
+  out.push(arcanaBlocks(A, null, gender));
+  out.push("</div>");
+  out.push("</section>");
+  out.push('<section>');
+  out.push('<div class="sec-head"><div class="k">Паспорт героя · раздел 2</div><h2>Девять граней твоего Паспорта</h2><div class="s">Твоя дата рождения хранит несколько граней: в каждой сфере жизни ты проявляешься по-своему.</div></div>');
+  PASSPORT.positions.forEach((p, i) => {
+    const n = ps.positions[p.id];
+    out.push('<div class="card facet">');
+    out.push('<div class="fhead"><span class="fno">' + String(i + 1).padStart(2, "0") + " · Грань " + p.id + "</span></div>");
+    out.push('<div class="ftitle">' + esc(p.name) + "</div>");
+    out.push('<div class="farc">' + n + " · " + esc(arcanaTitle(n, gender)) + "</div>");
+    out.push('<p class="ctx">О чем эта грань: ' + esc(genderize(p.context, gender)) + "</p>");
+    out.push(arcanaBlocks(n, p.id, gender));
+    out.push("</div>");
+  });
+  if (PASSPORT.notice) out.push('<p class="notice">' + esc(PASSPORT.notice) + "</p>");
+  out.push("</section>");
+  out.push("</body></html>");
+  return noYo(out.join("\n"));
+}
+
+export async function renderPassportPdf(user, gender = "f") {
+  const html = buildPassportHtml(user, gender);
+  if (!html) return null;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "passport_"));
+  const htmlPath = path.join(dir, "passport.html");
+  const pdfPath = path.join(dir, "passport.pdf");
+  fs.writeFileSync(htmlPath, html, "utf8");
+  try {
+    await new Promise((resolve, reject) => {
+      execFile("python3", ["-m", "weasyprint", htmlPath, pdfPath], { timeout: 60000 }, (err) =>
+        fs.existsSync(pdfPath) ? resolve() : reject(err || new Error("PDF не создан"))
+      );
+    });
+    return { pdfPath, dir, html };
+  } catch (err) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw err;
+  }
+}
+
+export function cleanupPdf(res) {
+  if (res && res.dir) try { fs.rmSync(res.dir, { recursive: true, force: true }); } catch {}
+}

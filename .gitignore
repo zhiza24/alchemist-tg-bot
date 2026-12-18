@@ -1,0 +1,10 @@
+.env
+node_modules/
+data/users/
+tools/video_backup*/
+*.log
+.DS_Store
+
+# Служебное: туннель и приватный ключ, старые резервные копии
+bin/
+.bak_*

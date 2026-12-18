@@ -1,0 +1,111 @@
+<!doctype html><html lang="ru"><head><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><script src="theme.js?v=dk2"></script><script src="sound.js?v=7"></script><style>html:not(.gsc-deck-focus) .w,body.gsc-open .w{-webkit-filter:blur(3px) brightness(.45);filter:blur(3px) brightness(.45);pointer-events:none!important}</style><script src="flow.js?v=m10"></script><script src="opening.js?v=opening2"></script><script src="route.js?v=m9"></script><script src="profile-layer.js?v=art1"></script><script src="route-gate.js?v=sw2"></script><script src="gender.js?v=1"></script><meta http-equiv="Cache-Control" content="no-cache"><script src="upd.js?v=1794512684"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,700;1,700&family=Manrope:wght@500;600;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><link rel="stylesheet" href="nav.css?v=map1"><link rel="stylesheet" href="scroll.css?v=d8"><title>Выбери карту</title>
+<style>html,body{margin:0;min-height:100%;background:#120c07;color:#f4ecdf;font-family:Manrope,sans-serif;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;-webkit-tap-highlight-color:transparent}
+*{-webkit-tap-highlight-color:transparent}
+html:not(.gsc-deck-focus),html:not(.gsc-deck-focus) body,body.gsc-open,body.gsc-first{overflow:hidden;height:100%;height:100dvh}
+html.gsc-deck-focus,html.gsc-deck-focus body{overflow:hidden;height:100%;height:100dvh}
+.w{max-width:560px;margin:0 auto;height:100vh;height:100dvh;box-sizing:border-box;padding:calc(66px + env(safe-area-inset-top)) 8px calc(100px + env(safe-area-inset-bottom)) 8px;display:flex;flex-direction:column;overflow:hidden;transition:filter .55s ease,-webkit-filter .55s ease}
+.go{display:block;width:100%;margin-top:10px;padding:13px;border:0;border-radius:999px;background:linear-gradient(#ffe9a8,#e0a940 55%,#a8692a);color:#2a1606;font:800 19px Manrope;cursor:pointer}
+.fx{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(10,6,3,.85);font:700 26px/1.3 'Cormorant Garamond',serif;color:#ffe9a8;text-align:center;padding:30px 24px}
+.fx small{display:block;margin-top:12px;font:600 19px/1.45 Manrope,sans-serif;color:#e8d2a0;max-width:320px;text-transform:none}
+.deck{flex:1 1 auto;min-height:0;display:flex;flex-direction:row;align-items:stretch;gap:10px;width:100%;--th-h:calc((100dvh - 166px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px) / 5);--th-w:clamp(56px,calc(var(--th-h) * .75),96px)}
+.th{flex:none;width:var(--th-w);display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-height:0;overflow:visible;padding:2px 0;box-sizing:border-box}
+.th button{box-sizing:border-box;position:relative;flex:0 1 auto;width:var(--th-w);aspect-ratio:3/4;max-height:var(--th-h);padding:0;border:1.5px solid rgba(201,164,106,.75);border-radius:8px;overflow:visible;background:#0c0804;cursor:pointer;opacity:.72;transition:opacity .25s,border-color .25s,box-shadow .25s;line-height:0;box-shadow:0 2px 8px rgba(0,0,0,.5);outline:none;-webkit-user-select:none;user-select:none}
+.th button img{display:block;width:100%;height:100%;object-fit:cover;background:#0c0804;border-radius:6px;pointer-events:none}
+.th button:active{opacity:1}
+.th button.on{border:2px solid #ffd877;opacity:1;box-shadow:0 0 0 1px #ffd877,0 0 14px rgba(255,200,90,.75)}
+.th .spark{position:absolute;top:-8px;right:-8px;width:20px;height:20px;z-index:4;pointer-events:none;opacity:0;transform:scale(.3);transition:opacity .35s ease,transform .45s cubic-bezier(.2,1.6,.4,1)}
+.th .spark svg{display:block;width:100%;height:100%}
+.th button.read .spark{opacity:1;transform:none}
+.desc{flex:1 1 auto;min-width:0;min-height:0;position:relative;display:flex;flex-direction:column}
+.dsc{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;display:flex;flex-direction:column;font-size:19px;padding:0 2px 4px 0}
+.dsc.over{-webkit-mask-image:linear-gradient(#000 calc(100% - 22px),transparent);mask-image:linear-gradient(#000 calc(100% - 22px),transparent)}
+.dsc.over.end{-webkit-mask-image:none;mask-image:none}
+.dsc>*{flex:none}
+.dsc h2{margin:0 0 .45em;font:700 1.3em/1.1 'Cormorant Garamond',serif;color:#ffe9a8;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 4px #000}
+.dsc .p,.dsc .m{line-height:1.36;font-weight:500;color:#f4ecdf}
+.dsc .p{margin-bottom:.55em;padding-bottom:.55em;border-bottom:1px solid rgba(255,216,119,.22)}
+.dsc b{display:block;font-size:.8em;letter-spacing:.08em;text-transform:uppercase;margin-bottom:.2em;font-weight:800}
+.p b{color:#9fe0a0}.m b{color:#f0a090}
+.dsc .txt{animation:txtIn .35s ease both}
+@keyframes txtIn{from{opacity:0}to{opacity:1}}
+.gow{flex:none;padding:10px 0 4px}
+html:not(.gsc-deck-focus) .w,body.gsc-open .w{-webkit-filter:blur(3px) brightness(.45);filter:blur(3px) brightness(.45);pointer-events:none}
+.nxs{display:flex;align-items:center;justify-content:center;box-sizing:border-box;position:relative;width:calc(100% - 6px);margin:0 3px;min-height:52px;padding:8px 12px;border:0;border-radius:999px;background:linear-gradient(#ffe9a8,#e0a940 55%,#a8692a);color:#2a1606;font:800 16px/1.15 Manrope,sans-serif;letter-spacing:.04em;text-transform:uppercase;text-align:center;cursor:pointer;box-shadow:0 0 0 3px #ffd877,0 6px 20px rgba(255,200,90,.5);animation:nxp 1.8s 1s infinite;outline:none}
+body.gsc-open .nxs,body.gsc-first .nxs{opacity:0;pointer-events:none}
+@keyframes nxp{50%{box-shadow:0 0 0 3px #ffd877,0 0 26px 6px rgba(255,210,110,.75)}}
+.deck.is-enter .desc{animation:heroIn .55s .2s cubic-bezier(.2,.8,.3,1) both}
+.deck.is-enter .th button{animation:thumbIn .4s cubic-bezier(.2,.8,.3,1) both}
+.deck.is-enter .th button:nth-child(1){animation-delay:.05s}
+.deck.is-enter .th button:nth-child(2){animation-delay:.13s}
+.deck.is-enter .th button:nth-child(3){animation-delay:.21s}
+.deck.is-enter .th button:nth-child(4){animation-delay:.29s}
+.deck.is-enter .th button:nth-child(5){animation-delay:.37s}
+@keyframes heroIn{from{opacity:0}to{opacity:1}}
+@keyframes thumbIn{from{opacity:0;transform:translateX(-10px)}to{opacity:.72;transform:none}}
+.deck.is-enter .th button.on{animation-name:thumbInOn}
+@keyframes thumbInOn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.w{transition:none!important}.nxs,.dsc .txt{animation:none!important}.deck.is-enter .desc,.deck.is-enter .th button{animation:none;opacity:1;transform:none}.deck.is-enter .th button{opacity:.72}.deck.is-enter .th button.on{opacity:1}}
+@media(min-width:400px){.nxs{font-size:17px}}
+.gsc-html .lead{font-weight:800;font-size:19px;color:#4a280c;text-align:center;margin:0 0 12px}
+@media(max-height:700px){
+  .gsc-body{font-size:17px;line-height:1.38;padding:8px 0 8px;top:calc(var(--gsc-cap-top) * .3 + 24px);bottom:calc(var(--gsc-cap-bot) * .3 + 48px)}
+  .gsc-body h3{margin:0 0 6px}
+  .gsc-html .lead{margin:0 0 6px;font-size:19px}
+  .gsc-body p{margin:0 0 5px}
+}
+/* Ноутбуки: колода рассчитывается по фактической высоте рабочей области */
+@media (min-width:760px){
+  /* Оставляем свободную полосу снизу под навигацию и кнопку выбора */
+  .w{width:min(100%,1080px);max-width:1080px;height:100dvh;min-height:0;padding:18px 24px calc(78px + env(safe-area-inset-bottom) + 16px)}
+  .deck{flex:1 1 0;min-height:0;gap:22px}
+  .th{flex:0 0 auto;width:min(90px,calc((100dvh - 190px)/5 * .75));height:100%;min-height:0;display:grid;grid-template-columns:1fr;grid-template-rows:repeat(5,minmax(0,1fr));align-content:stretch;gap:5px;padding:0;overflow:hidden}
+  .th button{width:100%;height:100%;min-height:0;max-height:none;flex:none;aspect-ratio:3/4;overflow:hidden}
+  .th button img{width:100%;height:100%;object-fit:cover}
+  .desc{flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
+  .dsc{font-size:clamp(16px,1.15vw,19px);padding:0 12px 6px 0}
+  .gow{height:0;flex:none;padding:0;overflow:visible}
+  /* Кнопка закреплена над нижней навигацией и не зависит от высоты текста */
+  .nxs{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:60;width:min(420px,calc(100vw - 48px));min-height:46px;margin:0;padding:6px 12px;font-size:15px}
+}
+@media (min-width:760px) and (max-height:620px){
+  .w{padding-top:10px;padding-bottom:calc(78px + env(safe-area-inset-bottom) + 10px)}
+  .deck{gap:14px}
+  .th{width:min(72px,calc((100dvh - 170px)/5 * .75));gap:3px}
+  .dsc{font-size:15px}
+  .gow{padding-top:3px}
+  .nxs{min-height:42px;padding:5px 10px;font-size:14px}
+}
+</style></head>
+<body data-page="task"><div class="w">
+<div class="deck" id="deck"><div class="th" id="th"></div><div class="desc"><div class="dsc" id="big"><div class="txt" id="txt"></div></div><div class="gow"><button type="button" class="nxs" id="go" aria-label="Выбрать эту карту">ВЫБРАТЬ ЭТУ КАРТУ</button></div></div></div></div>
+
+<div class="fx" id="fx"></div><div class="fx" id="fq" style="font:600 19px Manrope;flex-direction:column"></div>
+<script src="stages.js?v=nv1"></script><script src="scroll.js?v=fix1"></script><script>
+var C=[
+{k:'s',img:'card_s.jpg',n:'Тропа молний',p:'Эта дорога полна движения и неожиданных поворотов. Здесь возможности появляются внезапно, а перемены могут открыть путь туда, куда еще недавно невозможно было попасть. Главное сокровище этой тропы — способность не упускать момент.',m:'Не всякая молния освещает дорогу надолго. Иногда события развиваются быстрее, чем удается рассмотреть все препятствия. Придется учиться различать возможности и ловушки стремительного пути.'},
+{k:'n',img:'card_n.jpg',n:'Туманная долина',p:'Эта дорога открывается постепенно. Здесь важно замечать едва различимые знаки, прислушиваться к происходящему и не торопить события. Туман скрывает лишнее, оставляя возможность увидеть то, что обычно ускользает от взгляда.',m:'Не всегда можно сразу понять, куда ведет тропа. Иногда приходится долго идти в неизвестности, прежде чем открывается нужное направление. Главное испытание — не потерять путь, пока ищешь его очертания.'},
+{k:'str',img:'card_str.jpg',n:'Горный перевал',p:'Эта дорога ведет вверх, туда, откуда открывается широкий обзор. С высоты становятся заметны связи между событиями, скрытые маршруты и возможности, которые невозможно увидеть снизу. Здесь можно проложить собственный путь, не повторяя чужих маршрутов.',m:'Подъем требует усилий. Не на каждом участке встретятся указатели и проводники. Иногда придется самостоятельно искать проходы, принимать решения и нести ответственность за выбранное направление.'},
+{k:'z',img:'card_z.jpg',n:'Река попутчиков',p:'Эта дорога проходит по течению большой реки. На ее берегах встречаются проводники, союзники и случайные попутчики. Здесь одни возможности рождаются из встреч, другие — из общего движения. Иногда именно тот, кто оказывается рядом, помогает увидеть новый путь.',m:'Течение меняется, а вместе с ним могут меняться и направления движения. Не каждый попутчик знает, куда стремится река. Важно не потерять собственный ориентир среди чужих маршрутов.'},
+{k:'f',img:'wheel.webp',n:'Пусть выберет судьба',p:'Перед тобой все дороги. Ни одна еще не закрыта, и каждая может привести к неожиданным открытиям. Иногда случайная встреча или неожиданный поворот становятся началом самого важного путешествия. Позволь миру сделать первый ход.',m:GG('Когда направление выбирает случай, невозможно заранее знать, куда он приведет. Придется принять неизвестность и встретиться с дорогой, которую ты сам не выбирал.','Когда направление выбирает случай, невозможно заранее знать, куда он приведет. Придется принять неизвестность и встретиться с дорогой, которую ты сама не выбирала.')}];
+var i=0,READ={},readT=0,deckOn=false;
+var SPARK='<span class="spark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 1.5l2.2 7.3 7.3 3.2-7.3 3.2L12 22.5l-2.2-7.3L2.5 12l7.3-3.2z" fill="#ffd877" stroke="#7a4a14" stroke-width=".8"/><circle cx="12" cy="12" r="2.2" fill="#fff6d8"/></svg></span>';
+function thumbs(){th.innerHTML=C.map(function(x,j){return '<button type="button" class="'+(j==i?'on':'')+(READ[j]?' read':'')+'" aria-label="'+x.n+'" aria-pressed="'+(j==i?'true':'false')+'"><img src="img/'+x.img+'" alt="">'+SPARK+'</button>'}).join('');th.querySelectorAll('button').forEach(function(b,j){b.onclick=function(){if(i===j)return;i=j;dr()}})}
+function descHtml(c){return '<h2>'+c.n+'</h2><div class="p"><b>Дар</b>'+c.p+'</div><div class="m"><b>Трудность</b>'+c.m+'</div>'}
+function edge(){var b=big;b.classList.toggle('end',b.scrollTop+b.clientHeight>=b.scrollHeight-4)}
+function fit(){var b=big,fs=19;b.classList.remove('over');b.style.fontSize=fs+'px';while(fs>15&&b.scrollHeight>b.clientHeight+1){fs-=.5;b.style.fontSize=fs+'px'}b.classList.toggle('over',b.scrollHeight>b.clientHeight+1);edge()}
+function markRead(){READ[i]=true;var b=th.children[i];if(b)b.classList.add('read')}
+function scheduleRead(){clearTimeout(readT);if(deckOn)readT=setTimeout(markRead,900)}
+function dr(){var c=C[i],t=document.getElementById('txt'),n=t.cloneNode(false);n.innerHTML=descHtml(c);t.parentNode.replaceChild(n,t);big.scrollTop=0;fit();th.querySelectorAll('button').forEach(function(b,j){b.classList.toggle('on',j==i);b.setAttribute('aria-pressed',j==i?'true':'false')});scheduleRead()}
+thumbs();dr();
+document.getElementById('go').onclick=pick;
+big.addEventListener('scroll',edge,{passive:true});
+if(window.ResizeObserver){try{new ResizeObserver(fit).observe(document.querySelector('.desc'))}catch(e){}}
+window.addEventListener('resize',fit);try{document.fonts&&document.fonts.ready.then(fit)}catch(e){}
+var FQ=[[GG('Почему ты не выбрал сам?','Почему ты не выбрала сама?'),[['Боюсь ошибиться','n'],['Все пути кажутся интересными','s'],['Пусть решит кто-то другой','z'],['Хочу проверить, что выпадет, а потом решу свое','str']]],['Если выпадет трудная карта, что сделаешь?',[['Пойду сразу, разберусь по дороге','s'],['Сначала изучу ее','n'],['Перестрою под себя','str'],['Найду, кто поможет','z']]],['Как ты чаще принимаешь решения в жизни?',[['Быстро, на импульсе','s'],['Долго взвешиваю','n'],['Делаю по-своему','str'],['Советуюсь с близкими','z']]]];
+function fate(){var sc={s:0,n:0,str:0,z:0},q=0;function sh(){if(q>=FQ.length){fq.style.display='none';var r=Math.floor(Math.random()*4);i=r;var top=Object.keys(sc).sort(function(a,b){return sc[b]-sc[a]})[0];fin(C[r],top,'выбор судьбы, ближе к типу '+top);return}var f=FQ[q];fq.style.display='flex';fq.innerHTML='<div style="max-width:420px;width:100%"><div style="font:700 26px Cormorant Garamond,serif;color:#ffe9a8;margin-bottom:14px">'+f[0]+'</div>'+f[1].map(function(a){return '<button class="go" style="background:#24160c;color:#f4ecdf;border:1.5px solid #c9a46a" data-k="'+a[1]+'">'+a[0]+'</button>'}).join('')+'</div>';fq.querySelectorAll('button').forEach(function(b){b.onclick=function(){sc[b.dataset.k]++;q++;sh()}})}sh()}
+function fin(c,k,r){var p=GP();p.done[2]=1;p.log.push({s:2,t:'Выбор карты пути',r:r||c.n,d:new Date().toLocaleDateString('ru')});SP(p);var P=JSON.parse(localStorage.getItem('alch_v5_profile'))||{};P.mapStyle=k;if(window.GPro)GPro.save(P);else if(window.GProfile)GProfile.save(P);else localStorage.setItem('alch_v5_profile',JSON.stringify(P));fx.style.display='flex';fx.innerHTML='Твоя карта: «'+c.n+'»<small>Твой путь определен. Первая отметка появилась в Дневнике.</small><small>Впереди — новые открытия.</small>';setTimeout(function(){location.href=GRoute.advance()},1400)}
+function pick(){var c=C[i];if(c.k=='f'){fate();return}fin(c,c.k)}
+
+function revealDeck(animated){document.documentElement.classList.add('gsc-deck-focus');if(deck.dataset.ready)return;deck.dataset.ready='1';deckOn=true;scheduleRead();var reduce=false;try{reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}if(animated&&!reduce){deck.classList.add('is-enter');setTimeout(function(){deck.classList.remove('is-enter')},1400)}fit()}
+Scroll.show({id:'choose',noIcon:true,everyTime:true,delay:80,fast:true,closeLabel:'Выбрать карту',title:'ТВОЙ ПУТЬ НАЧИНАЕТСЯ',html:'<p class="lead">Перед тобой пять дорог.</p><p>У каждой свой характер, свои возможности и испытания. Одни открывают путь через стремительное движение, другие требуют терпения, самостоятельности или умения находить попутчиков.</p><p>Рассмотри карты и выбери ту дорогу, по которой тебе хочется отправиться.</p><p>Не ищи правильный ответ. Доверься своему выбору.</p>',onClose:function(){revealDeck(true)}});
+</script><script src="engine.js?v=arch1"></script><script src="passport-data.js?v=1"></script><script src="passport.js?v=opening2"></script><script src="texts.js?v=m34"></script><script src="texts_fr.js?v=mf2"></script><script src="nav.js?v=m27"></script></body></html>

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Путь Алхимика</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0e0b16;
+      --gold-1: #f6c768;
+      --gold-2: #d98a2b;
+      --ink: #1a1206;
+      --light: #fff6e0;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      background: radial-gradient(circle at 50% 35%, #1d152e 0%, var(--bg) 70%);
+      color: var(--light);
+      font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px calc(env(safe-area-inset-bottom, 0px) + 16px);
+    }
+    .close-btn {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 14px);
+      right: 16px;
+      z-index: 50;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 2px solid var(--gold-1);
+      background: rgba(14, 11, 22, 0.82);
+      color: var(--light);
+      font-size: 28px;
+      line-height: 1;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55), 0 0 14px rgba(246, 199, 104, 0.35);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .close-btn:active {
+      transform: scale(0.92);
+      background: rgba(246, 199, 104, 0.22);
+    }
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 540px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #08060d;
+      box-shadow: 0 14px 48px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(246, 199, 104, 0.22);
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #08060d;
+    }
+    .progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 4px;
+      background: rgba(255, 246, 224, 0.14);
+      z-index: 20;
+    }
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--gold-1), var(--gold-2));
+      transition: width 0.15s linear;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+      background: linear-gradient(180deg, rgba(14, 11, 22, 0.25) 0%, rgba(14, 11, 22, 0.72) 100%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    .overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .overlay.end-overlay {
+      justify-content: flex-end;
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 34px);
+    }
+    .gold-btn {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      padding: 15px 30px;
+      min-width: 240px;
+      background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 100%);
+      color: var(--ink);
+      font-family: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      box-shadow: 0 8px 28px rgba(217, 138, 43, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .gold-btn:active {
+      transform: scale(0.96);
+      filter: brightness(0.96);
+    }
+    .ghost-btn {
+      appearance: none;
+      border: 1px solid rgba(246, 199, 104, 0.45);
+      border-radius: 999px;
+      padding: 10px 24px;
+      background: rgba(14, 11, 22, 0.65);
+      color: var(--light);
+      font-family: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .ghost-btn:active {
+      transform: scale(0.96);
+      background: rgba(246, 199, 104, 0.18);
+    }
+    .status-note {
+      font-size: 14px;
+      color: rgba(255, 246, 224, 0.8);
+      text-align: center;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <button id="closeBtn" class="close-btn" type="button" aria-label="Закрыть видео">&#215;</button>
+  <main class="stage">
+    <div class="video-wrap">
+      <video id="vid" playsinline webkit-playsinline preload="auto"></video>
+      <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+
+      <div id="playOverlay" class="overlay">
+        <button id="playBtn" class="gold-btn" type="button">&#9654; Смотреть со звуком</button>
+      </div>
+
+      <div id="endOverlay" class="overlay end-overlay">
+        <button id="continueBtn" class="gold-btn" type="button">Продолжить игру</button>
+        <button id="replayBtn" class="ghost-btn" type="button">Пересмотреть</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        try { tg.ready(); } catch (e) {}
+        try { tg.expand(); } catch (e) {}
+        try { tg.setHeaderColor("#0e0b16"); } catch (e) {}
+        try { tg.setBackgroundColor("#0e0b16"); } catch (e) {}
+      }
+
+      var ALLOWED = {
+        elder_voice_ty: true,
+        entry_intro: true,
+        elder_strategy_m: true,
+        elder_strategy_f: true,
+        pravo: true
+      };
+
+      var params = new URLSearchParams(window.location.search);
+      var key = params.get("v") || "elder_voice_ty";
+      if (!ALLOWED[key]) key = "elder_voice_ty";
+
+      var vid = document.getElementById("vid");
+      var playOverlay = document.getElementById("playOverlay");
+      var endOverlay = document.getElementById("endOverlay");
+      var playBtn = document.getElementById("playBtn");
+      var continueBtn = document.getElementById("continueBtn");
+      var replayBtn = document.getElementById("replayBtn");
+      var closeBtn = document.getElementById("closeBtn");
+      var progressFill = document.getElementById("progressFill");
+
+      vid.src = "/media/" + key + ".mp4";
+      vid.loop = false;
+      vid.muted = false;
+
+      function closePlayer() {
+        try { vid.pause(); } catch (e) {}
+        if (tg && typeof tg.close === "function") {
+          tg.close();
+        } else {
+          window.close();
+        }
+      }
+
+      function showPlayOverlay() {
+        endOverlay.classList.remove("visible");
+        playOverlay.classList.add("visible");
+      }
+
+      function hideOverlays() {
+        playOverlay.classList.remove("visible");
+        endOverlay.classList.remove("visible");
+      }
+
+      function startWithSound() {
+        hideOverlays();
+        vid.muted = false;
+        vid.volume = 1;
+        var p = vid.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(function () {
+            showPlayOverlay();
+          });
+        }
+      }
+
+      closeBtn.addEventListener("click", closePlayer);
+      continueBtn.addEventListener("click", closePlayer);
+
+      playBtn.addEventListener("click", function () {
+        startWithSound();
+      });
+
+      replayBtn.addEventListener("click", function () {
+        vid.currentTime = 0;
+        progressFill.style.width = "0%";
+        startWithSound();
+      });
+
+      vid.addEventListener("timeupdate", function () {
+        if (vid.duration && isFinite(vid.duration)) {
+          var pct = Math.min(100, (vid.currentTime / vid.duration) * 100);
+          progressFill.style.width = pct.toFixed(1) + "%";
+        }
+      });
+
+      vid.addEventListener("ended", function () {
+        progressFill.style.width = "100%";
+        playOverlay.classList.remove("visible");
+        endOverlay.classList.add("visible");
+      });
+
+      vid.addEventListener("play", function () {
+        hideOverlays();
+      });
+
+      // Пробуем сразу запустить со звуком; если iOS заблокирует автозапуск, покажем золотую кнопку
+      var initialPlay = vid.play();
+      if (initialPlay && typeof initialPlay.catch === "function") {
+        initialPlay.catch(function () {
+          showPlayOverlay();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

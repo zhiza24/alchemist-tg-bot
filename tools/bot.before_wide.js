@@ -1,0 +1,2254 @@
+import { CONTENT, genderize, mediaPath, noYo } from "./content.js";
+import {
+  parseBirthDate,
+  calculateHeroProfile,
+  scoreStrategy,
+  scoreChildhood,
+  scoreRealityWheel,
+  scoreDialog,
+  scoreBg16,
+  scoreBetray,
+  scoreValues,
+  scoreBenefit,
+  buildPersonalSynthesis
+} from "./scoring.js";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { renderPassportPdf, cleanupPdf, safeFileName } from "./passportPdf.js";
+import { buildHeroCaption, buildFullPassportText, buildPassportMenu, buildPassportSectionView, passportNeighbor } from "./passport.js";
+import { renderWheelPng } from "./wheelChart.js";
+
+export const MAIN_MENU = { remove_keyboard: true };
+
+const BIRTH_FIX_PROMPT = "Напиши новую дату рождения — в любом удобном виде (например, 15.05.1990 или 15051990):";
+function characterCreatedRows() {
+  return [[btn("Рождение героя →", "st:next")], [btn("Исправить дату", "init:fix_birth")]];
+}
+
+// Видео-сцены уходят обычным видео Telegram (sendVideo): скорость всегда 1x и нет склейки в очередь кружочков.
+// Подпись с текстом сцены, подсказкой и кнопкой идет прямо под видео.
+export const VIDEO_SWIPE_HINT = "После просмотра смахни видео вниз или нажми назад.";
+export const VIDEO_META = {
+  elder_voice_ty: { width: 720, height: 1280, duration: 35 },
+  elder_strategy_m: { width: 720, height: 1280, duration: 43 },
+  elder_strategy_f: { width: 720, height: 1280, duration: 44 },
+  pravo: { width: 720, height: 1080, duration: 74 }
+};
+
+// Кружочки оставлены только для команды сравнения /compare.
+export const CIRCLE_META = {
+  entry_circle: { length: 480, duration: 4 },
+  elder_circle: { length: 480, duration: 10 },
+  elder_strategy_m_circle: { length: 480, duration: 18 },
+  elder_strategy_f_circle: { length: 480, duration: 19 },
+  pravo_circle: { length: 480, duration: 49 }
+};
+
+export const STAGE1_STEPS = [
+  { id: "welcome", point: "Точка 0", title: "Вход в игру" },
+  { id: "init", point: "Точка 0", title: "Инициация: имя, дата рождения, пол" },
+  { id: "elder", point: "Точка 0", title: "Заставка: Старец" },
+  { id: "hero", point: "Точка 0", title: "Герой и аркан" },
+  { id: "cards", point: "Точка 0", title: "Выбор карты" },
+  { id: "strategy", point: "Точка 0", title: "Твоя стратегия выбора" },
+  { id: "childhood", point: "Точка 0", title: "Истории одного детства" },
+  { id: "breath", point: "Точка 0", title: "Пауза · Дыхание" },
+  { id: "cutscene", point: "Точка 0", title: "Заставка: Право выбора" },
+  { id: "wheel_init", point: "Точка А", title: "Колесо жизненного баланса" },
+  { id: "wheel_real", point: "Точка А", title: "Колесо: как на самом деле" },
+  { id: "dialog", point: "Точка А", title: "Кто сейчас выбирает" },
+  { id: "bg16", point: "Точка А", title: "Ведущее фоновое состояние" },
+  { id: "betray", point: "Точка А", title: "Круг тени и опоры" },
+  { id: "values", point: "Точка А", title: "Система ценностей" },
+  { id: "benefit", point: "Точка А", title: "Вторичные выгоды" },
+  { id: "point_a_summary", point: "Точка А", title: "Карта исходного положения" },
+  { id: "point_b_intro", point: "Точка Б", title: "Вход в Точку Б" },
+  { id: "wish", point: "Точка Б", title: "Небо желаний" },
+  { id: "after_sky", point: "Точка Б", title: "Твоя карта пути" },
+  { id: "stage1_done", point: "Точка Б", title: "Персональный разбор и переход к 12 неделям" }
+];
+
+const MANDATORY_RESULT_IDS = ["childhood", "wheel_init", "wheel_real", "dialog", "bg16", "betray", "values", "benefit"];
+
+// Выбор карты пути: полные описания «Дар» и «Трудность» из игры и чистый опрос с кружочками
+const CARD_ICON = { s: "⚡", n: "🌫️", str: "⛰️", z: "🌊", f: "🎲" };
+
+function cardRoadsDescription(g) {
+  const lines = [
+    "Точка 0 · Пять дорог",
+    "",
+    "Рассмотри карты выше и прочитай дар и трудность каждой дороги:",
+    ""
+  ];
+  CONTENT.intro.cards.forEach((c, idx) => {
+    if (idx) lines.push("");
+    lines.push((idx + 1) + ". " + CARD_ICON[c.k] + " " + c.n);
+    lines.push("Дар: " + genderize(c.p, g));
+    lines.push("Трудность: " + genderize(c.m, g));
+  });
+  lines.push("", "Выбери карту в опросе ниже — не ищи правильный ответ, доверься своему выбору.");
+  return lines.join("\n");
+}
+
+function cardPollOptions() {
+  return CONTENT.intro.cards.map((c, idx) => (idx + 1) + ". " + CARD_ICON[c.k] + " " + c.n);
+}
+
+// Карусель из одной карточки: листается на месте кнопками.
+function cardSlideView(idx, g) {
+  const cards = CONTENT.intro.cards;
+  const c = cards[idx];
+  const caption = noYo("Карта " + (idx + 1) + " из " + cards.length + " · " + CARD_ICON[c.k] + " " + c.n + "\n\nДар: " + genderize(c.p, g) + "\n\nТрудность: " + genderize(c.m, g));
+  const prev = (idx + cards.length - 1) % cards.length;
+  const next = (idx + 1) % cards.length;
+  const kb = ikb([
+    [btn("← Назад", "card:slide:" + prev), btn((idx + 1) + " / " + cards.length, "card:noop"), btn("Вперед →", "card:slide:" + next)],
+    [btn("Выбрать эту тропу", "card:pick:" + idx)]
+  ]);
+  return { file: mediaPath(c.img), caption, kb };
+}
+
+async function sendCardsDeck(api, chatId, user, g) {
+  const v = cardSlideView(0, g);
+  return api.sendPhoto(chatId, v.file, v.caption, { reply_markup: v.kb });
+}
+
+async function editCardMedia(api, chatId, msgId, file, caption, kb) {
+  if (msgId && typeof api.editMessageMedia === "function") {
+    try {
+      return await api.editMessageMedia(chatId, msgId, file, caption, kb);
+    } catch (err) {
+      console.error("Карточка не перелистнулась:", err.message || err);
+    }
+  }
+  return api.sendPhoto(chatId, file, caption, { reply_markup: kb });
+}
+
+async function applyCardChoice(api, chatId, user, idx, g) {
+  const c = CONTENT.intro.cards[idx] || CONTENT.intro.cards[0];
+  user.card = c.k;
+  saveResult(user, "cards", {
+    point: "Точка 0",
+    title: "Выбор карты",
+    lead: c.n,
+    strong: genderize(c.p, g),
+    attention: genderize(c.m, g),
+    full: c.n + "\n\nДар: " + genderize(c.p, g) + "\n\nТрудность: " + genderize(c.m, g)
+  });
+  markStepDone(user, "cards");
+  return sendPhotoCard(
+    api,
+    chatId,
+    mediaPath(c.img),
+    CARD_ICON[c.k] + " Твоя карта: «" + c.n + "»\n\nДар: " + genderize(c.p, g) + "\n\nТрудность: " + genderize(c.m, g) + "\n\nТвой путь определен. Первая отметка появилась в Дневнике.\nВпереди — новые открытия.",
+    ikb([[btn("Продолжить путь →", "st:next")], [btn("← Выбрать другую дорогу", "card:back")]]),
+    "Твоя карта: " + c.n
+  );
+}
+
+const STRATEGY_STAGE_META = {
+  fog: { img: "scene_fog.jpg", btn: "Войти в туман →" },
+  bridge: { img: "scene_bridge.jpg", btn: "К мосту →" },
+  fire: { img: "scene_fire.jpg", btn: "К костру →" }
+};
+
+function htmlToPlain(html) {
+  return String(html || "")
+    .replace(/<\/p>\s*<p>/gi, "\n\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .trim();
+}
+
+async function sendStrategyStageIntro(api, chatId, stageKey, g) {
+  const st = CONTENT.strategy.stages && CONTENT.strategy.stages[stageKey];
+  const meta = STRATEGY_STAGE_META[stageKey] || STRATEGY_STAGE_META.fog;
+  const title = st ? st.title + (st.sub ? " · " + st.sub : "") : "Твоя стратегия выбора";
+  const body = st ? genderize(htmlToPlain(st.html), g) : "";
+  return sendPhotoCard(
+    api,
+    chatId,
+    mediaPath(meta.img),
+    title + (body ? "\n\n" + body : ""),
+    ikb([[btn(meta.btn, "str:stage:" + stageKey)]]),
+    title
+  );
+}
+
+function ikb(rows) {
+  return { inline_keyboard: rows };
+}
+
+function btn(text, cb) {
+  return { text: noYo(text).slice(0, 64), callback_data: cb };
+}
+
+function saveResult(user, id, block) {
+  user.results[id] = {
+    id,
+    point: block.point,
+    title: block.title,
+    lead: noYo(block.lead || ""),
+    strong: noYo(block.strong || ""),
+    attention: noYo(block.attention || ""),
+    full: noYo(block.full || ""),
+    raw: block.raw || null,
+    at: Date.now()
+  };
+}
+
+function markStepDone(user, stepId) {
+  if (!user.completedSteps.includes(stepId)) user.completedSteps.push(stepId);
+  const idx = STAGE1_STEPS.findIndex((s) => s.id === stepId);
+  if (idx >= 0 && user.stepIndex <= idx) {
+    user.stepIndex = idx + 1;
+  }
+}
+
+// Фото-сцена одним сообщением: картинка + текст в подписи + кнопка под ней.
+// Если подпись длиннее лимита Telegram (1024), откат на два сообщения: фото и текст с кнопкой.
+const PHOTO_CAPTION_LIMIT = 1000;
+async function sendPhotoCard(api, chatId, filePath, caption, replyMarkup, fallbackCaption = "") {
+  const extra = replyMarkup ? { reply_markup: replyMarkup } : {};
+  if (caption.length <= PHOTO_CAPTION_LIMIT) {
+    return api.sendPhoto(chatId, filePath, caption, extra);
+  }
+  await api.sendPhoto(chatId, filePath, fallbackCaption);
+  return api.sendMessage(chatId, caption, extra);
+}
+
+
+// Длинный итог: делим по абзацам на сообщения <= 3800 символов, кнопка — на последнем.
+function splitLongText(text, limit = 3800) {
+  const src = String(text || "");
+  if (src.length <= limit) return [src];
+  const out = [];
+  let cur = "";
+  for (const para of src.split("\n\n")) {
+    const chunks = [];
+    if (para.length <= limit) chunks.push(para);
+    else {
+      let c = "";
+      for (const line of para.split("\n")) {
+        if (!c) c = line;
+        else if ((c + "\n" + line).length <= limit) c += "\n" + line;
+        else { chunks.push(c); c = line; }
+      }
+      if (c) chunks.push(c);
+    }
+    for (const ch of chunks) {
+      if (!cur) cur = ch;
+      else if ((cur + "\n\n" + ch).length <= limit) cur += "\n\n" + ch;
+      else { out.push(cur); cur = ch; }
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+async function sendLongResult(api, chatId, msgId, text, replyMarkup) {
+  const parts = splitLongText(text);
+  if (parts.length === 1) return editOrSend(api, chatId, msgId, parts[0], replyMarkup);
+  await editOrSend(api, chatId, msgId, parts[0]);
+  for (let i = 1; i < parts.length; i++) {
+    await api.sendMessage(chatId, parts[i], i === parts.length - 1 && replyMarkup ? { reply_markup: replyMarkup } : {});
+  }
+}
+
+
+// Персональный PDF-буклет Паспорта героя.
+async function sendPassportPdf(api, chatId, user, fromResults) {
+  const g = user.gender || "f";
+  if (!user.birth) return;
+  if (typeof api.sendChatAction === "function") await api.sendChatAction(chatId, "upload_document");
+  let res = null;
+  try {
+    res = await renderPassportPdf(user, g);
+    if (!res) return;
+    const bd = parseBirthDate(user.birth);
+    const birth = bd ? bd.formatted : String(user.birth);
+    const name = user.name || (g === "m" ? "Герой" : "Героиня");
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "passport_send_"));
+    const named = path.join(dir2, "Паспорт_героя_" + safeFileName(name) + ".pdf");
+    fs.copyFileSync(res.pdfPath, named);
+    const caption = fromResults
+      ? "✦ Паспорт героя · " + name + " (" + birth + ") — листай в свое удовольствие."
+      : "✦ Паспорт героя · " + name + " (" + birth + ") — открой файл, полистай в своем темпе, а потом жми «Продолжить путь →».";
+    const kb = fromResults ? ikb([[btn("← К таблице результатов", "tbl:back")]]) : ikb([[btn("Продолжить путь →", "st:done_hero")]]);
+    try {
+      await api.sendDocument(chatId, named, caption, { reply_markup: kb });
+    } finally {
+      fs.rmSync(dir2, { recursive: true, force: true });
+    }
+  } catch (err) {
+    console.error("passport pdf:", err && err.message);
+    await api.sendMessage(chatId, "Не получилось собрать PDF Паспорта. Попробуй еще раз чуть позже.");
+  } finally {
+    cleanupPdf(res);
+  }
+}
+
+// Интерактивный Паспорт героя: одно сообщение, разделы открываются на месте.
+async function handlePassportCallback(api, chatId, user, msgId, data) {
+  const g = user.gender || "f";
+  const parts = data.split(":");
+  const fromResults = parts[parts.length - 1] === "res";
+  if (fromResults) parts.pop();
+  const action = parts[1];
+  if (action === "pdf") {
+    await sendPassportPdf(api, chatId, user, fromResults);
+    return;
+  }
+  if (action === "menu") {
+    const menu = buildPassportMenu(user, g, fromResults);
+    if (menu) await editOrSend(api, chatId, msgId, menu.text, menu.reply_markup);
+    return;
+  }
+  let key = null;
+  let page = 0;
+  if (action === "nature") key = "nature";
+  else if (action === "facet") key = parts[2];
+  else if (action === "prev" || action === "next") {
+    const nb = passportNeighbor(user.birth, g, parts[2], parseInt(parts[3], 10) || 0, action === "next" ? 1 : -1);
+    key = nb.key;
+    page = nb.page;
+  } else if (action === "pg") {
+    key = parts[2];
+    page = parseInt(parts[3], 10) || 0;
+  }
+  if (!key) return;
+  const view = buildPassportSectionView(user, g, key, page, fromResults);
+  if (!view) return;
+  if (!Array.isArray(user.passportOpened)) user.passportOpened = [];
+  if (!user.passportOpened.includes(key)) user.passportOpened.push(key);
+  await editOrSend(api, chatId, msgId, view.text, view.reply_markup);
+}
+
+async function editOrSend(api, chatId, messageId, text, replyMarkup) {
+  const extra = replyMarkup ? { reply_markup: replyMarkup } : {};
+  if (messageId) {
+    return api.editMessageText(chatId, messageId, text, extra);
+  }
+  return api.sendMessage(chatId, text, extra);
+}
+
+async function clearActivePoll(api, chatId, user) {
+  if (user && user.activePoll && user.activePoll.msgId && typeof api.deleteMessage === "function") {
+    await api.deleteMessage(chatId, user.activePoll.msgId);
+  }
+  if (user) user.activePoll = null;
+}
+
+async function sendTestPoll(api, chatId, user, question, options, meta, extra = {}) {
+  await clearActivePoll(api, chatId, user);
+  const res = await api.sendPoll(chatId, question, options, extra);
+  if (res && res.poll && res.poll.id) {
+    user.activePoll = {
+      pollId: res.poll.id,
+      msgId: res.message_id,
+      ...meta
+    };
+  }
+  return res;
+}
+
+
+// Картинка Колеса баланса: отправка одним фото с подписью и кнопкой; временный PNG удаляется сразу после отправки.
+// Если подпись длиннее 1000 символов — фото с коротким заголовком, затем полный текст с кнопкой отдельным сообщением.
+async function sendWheelChart(api, chatId, chart, caption, replyMarkup, shortCaption) {
+  let file = null;
+  try {
+    file = await renderWheelPng({ chatId, ...chart });
+  } catch (err) {
+    console.error("Колесо баланса: картинка не построена:", err.message || err);
+    return editOrSend(api, chatId, null, caption, replyMarkup);
+  }
+  try {
+    const extra = replyMarkup ? { reply_markup: replyMarkup } : {};
+    if (caption.length <= PHOTO_CAPTION_LIMIT) {
+      return await api.sendPhoto(chatId, file, caption, extra);
+    }
+    await api.sendPhoto(chatId, file, shortCaption);
+    return await api.sendMessage(chatId, caption, extra);
+  } finally {
+    if (file) fs.promises.unlink(file).catch(() => {});
+  }
+}
+
+function wheelLabels() {
+  return CONTENT.wheel.spheres.map((s) => s.name);
+}
+
+// ---------- STAGE 1 RENDERERS ----------
+
+async function showCurrentStep(api, chatId, user, editMsgId = null) {
+  if (user.stage2.active) {
+    return showStage2Current(api, chatId, user, editMsgId);
+  }
+  const step = STAGE1_STEPS[user.stepIndex];
+  if (!step) {
+    return showStage2BranchPick(api, chatId, user, editMsgId);
+  }
+  const g = user.gender || "f";
+
+  switch (step.id) {
+    case "welcome": {
+      const w = CONTENT.intro.welcome;
+      // Вступление: спокойная широкая обложка игры одним аккуратным экраном
+      return api.sendPhoto(chatId, mediaPath("start_bg.jpg"), w.title + "\n" + w.author + "\n\n" + w.text, {
+        reply_markup: ikb([[btn("✦ " + w.btn, "st:go_init")]])
+      });
+    }
+
+    case "init": {
+      user.awaitingInput = { type: "init_name" };
+      return api.sendMessage(chatId, "Точка 0 · Инициация алхимика\n\nНапиши, как к тебе обращаться (твое имя):", {
+        reply_markup: { remove_keyboard: true }
+      });
+    }
+
+    case "elder": {
+      const e = CONTENT.intro.elder;
+      // Старец: обычное видео (всегда 1x, без склейки в очередь кружочков), текст сцены и кнопка «Персонаж создан» из elder.html
+      const caption = genderize(e.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
+      return api.sendVideo(chatId, mediaPath("elder_voice_ty.mp4"), caption, {
+        ...VIDEO_META.elder_voice_ty,
+        reply_markup: ikb([[btn(e.btn, "st:done_elder")]])
+      });
+    }
+
+    case "hero": {
+      const prof = calculateHeroProfile(user.birth, g);
+      const portrait = g === "m" ? "hero_m_portrait.jpg" : "hero_f_portrait.jpg";
+      const txt = buildHeroCaption(user, g) || "Твой персонаж · профиль открыт";
+      const passportText = buildFullPassportText(user.birth, g);
+      saveResult(user, "hero", {
+        point: "Точка 0",
+        title: "Герой и аркан",
+        lead: prof ? "Аркан " + prof.arcanaId + " (" + prof.arcanaName + "), механика — " + prof.mechName : "",
+        strong: prof ? prof.light : "",
+        attention: prof ? prof.pattern : "",
+        full: passportText || txt,
+        raw: prof
+      });
+      await sendPhotoCard(api, chatId, mediaPath(portrait), txt, null, "Твой персонаж");
+      return sendPassportPdf(api, chatId, user, false);
+      return;
+    }
+
+    case "cards": {
+      // Заставка про пять дорог (карта пути, без повтора Старца с ребенком) перед выбором карты
+      const ci = CONTENT.intro.cardsIntro;
+      return sendPhotoCard(
+        api,
+        chatId,
+        mediaPath("roads_intro.jpg"),
+        ci.title + "\n\n" + genderize(ci.text, g),
+        ikb([[btn(ci.btn + " →", "card:open")]]),
+        ci.title
+      );
+    }
+
+    case "strategy": {
+      // Как в bridge.html: Туман (1-3) -> Мост (4-7) -> Костер со Старцем (8-10) -> Заставка Старца -> Итог
+      user.activeTest = { id: "strategy", idx: 0, answers: [], started: false, shownStages: { fog: true }, elderShown: false };
+      return sendStrategyStageIntro(api, chatId, "fog", g);
+    }
+
+    case "childhood": {
+      user.activeTest = { id: "childhood", idx: 0, answers: [] };
+      return sendPhotoCard(api, chatId, mediaPath("fire_camp.jpg"), CONTENT.childhood.title + "\n\n" + genderize(CONTENT.childhood.intro, g), ikb([[btn("Начать →", "km:start")]]), CONTENT.childhood.title);
+    }
+
+    case "breath": {
+      const b = CONTENT.intro.breath;
+      return sendPhotoCard(api, chatId, mediaPath("start_bg.jpg"), b.title + "\n\n" + genderize(b.text, g), ikb([[btn("Далее →", "st:done_breath")]]), b.title);
+    }
+
+    case "cutscene": {
+      const c = CONTENT.intro.cutscene;
+      const caption = c.title + " — никто не отменял\n\n" + genderize(c.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
+      return api.sendVideo(chatId, mediaPath("pravo.mp4"), caption, {
+        ...VIDEO_META.pravo,
+        reply_markup: ikb([[btn("Далее →", "st:done_cutscene")]])
+      });
+    }
+
+    case "wheel_init": {
+      user.activeTest = { id: "wheel_init", idx: 0, scores: [] };
+      const ai = CONTENT.intro.architectIntro;
+      return sendPhotoCard(api, chatId, mediaPath("scene_architect3.jpg"), ai.title + "\n\n" + genderize(ai.text, g), ikb([[btn((ai.btn || "Колесо жизненного баланса") + " →", "wi:start")]]), ai.title);
+    }
+
+    case "wheel_real": {
+      user.activeTest = { id: "wheel_real", sIdx: 0, qIdx: 0, phase: "q", curRatings: [], spheres: [] };
+      const ar = CONTENT.intro.architectReality;
+      return sendPhotoCard(api, chatId, mediaPath("scene_architect3.jpg"), ar.title + "\n\n" + genderize(ar.text, g), ikb([[btn((ar.btn || "Дальше") + " →", "wr:start")]]), ar.title);
+    }
+
+    case "dialog": {
+      user.activeTest = { id: "dialog", idx: 0, answers: [] };
+      const de = CONTENT.intro.dialogElder;
+      const intro = CONTENT.dialog.intro.map((p) => genderize(p, g)).join("\n\n");
+      const cap = de.title + "\n\n" + genderize(de.text, g) + "\n\n" + intro;
+      return sendPhotoCard(api, chatId, mediaPath("scene_fire.jpg"), cap, ikb([[btn((de.btn || "Начать") + " →", "dl:start")]]), de.title);
+    }
+
+    case "bg16": {
+      user.activeTest = { id: "bg16", phase: "q", idx: 0, answers: [], echo: {}, echoKeys: [], style: {}, deep: [] };
+      return sendPhotoCard(api, chatId, mediaPath("mirror_hall.jpg"), "Точка А · " + CONTENT.bg16.title + "\n\n" + genderize(CONTENT.bg16.intro, g), ikb([[btn("Начать исследование →", "bg:start")]]), CONTENT.bg16.title);
+    }
+
+    case "betray": {
+      user.activeTest = { id: "betray", idx: 0, answers: [] };
+      return sendPhotoCard(api, chatId, mediaPath("betray_intro.jpg"), "Точка А · " + CONTENT.betray.title + "\n\n" + genderize(CONTENT.betray.intro, g), ikb([[btn("Начать →", "bt:start")]]), CONTENT.betray.title);
+    }
+
+    case "values": {
+      user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", dIdx: 0, tags: [], eIdx: 0, evidence: {}, started: false };
+      return sendPhotoCard(api, chatId, mediaPath("values_intro.jpg"), "Точка А · " + CONTENT.values.title + "\n\n" + genderize(CONTENT.values.intro, g), ikb([[btn("Начать исследование →", "vl:start")]]), CONTENT.values.title);
+    }
+
+    case "benefit": {
+      user.activeTest = { id: "benefit", phase: "sphere", sphereIdx: 0, goal: "", needs: [], primary: [], qQueue: [], qIdx: 0, answers: [], started: false };
+      return sendPhotoCard(api, chatId, mediaPath("benefit_intro.jpg"), "Точка А · " + CONTENT.benefit.title + "\n\n" + genderize(CONTENT.benefit.intro, g), ikb([[btn("Начать исследование →", "bf:start")]]), CONTENT.benefit.title);
+    }
+
+    case "point_a_summary": {
+      const rv = user.results.values;
+      const rb = user.results.benefit;
+      const rbg = user.results.bg16;
+      const pa = CONTENT.intro.pointAResult;
+      const txt = [
+        pa.title,
+        "",
+        genderize(pa.text, g),
+        "",
+        rbg ? "• Фоновое состояние: " + rbg.lead : "",
+        rv ? "• Ценности: " + rv.lead : "",
+        rb ? "• Вторичные выгоды: " + rb.lead : ""
+      ].filter(Boolean).join("\n");
+      return editOrSend(api, chatId, editMsgId, txt, ikb([[btn((pa.btn || "Перейти к Точке Б") + " →", "st:done_pa")]]));
+    }
+
+    case "point_b_intro": {
+      const pb = CONTENT.intro.pointBIntro;
+      return sendPhotoCard(api, chatId, mediaPath("scene_point_b.jpg"), pb.title + "\n\n" + genderize(pb.text, g), ikb([[btn((pb.btn || "Начать исследование желаний") + " →", "st:done_pbi")]]), pb.title);
+    }
+
+    case "wish": {
+      user.activeTest = { id: "wish", phase: "goals", selected: [] };
+      return renderWishGoals(api, chatId, user, editMsgId);
+    }
+
+    case "after_sky": {
+      user.activeTest = { id: "after_sky", idx: 0 };
+      return renderAfterSky(api, chatId, user, editMsgId);
+    }
+
+    case "stage1_done": {
+      const synth = buildPersonalSynthesis(user);
+      saveResult(user, "synthesis", {
+        point: "Точка Б",
+        title: "Персональный разбор",
+        lead: "Сводная карта этапа 1",
+        strong: "Все обязательные исследования пройдены.",
+        attention: "Ориентир на 12 недель: маленькие шаги по формуле «Выбираю — Делаю — Сделано».",
+        full: synth
+      });
+      return editOrSend(api, chatId, editMsgId, synth, ikb([[btn("✦ Перейти к Этапу 2 · 12 недель →", "s2:intro")]]));
+    }
+  }
+}
+
+// ---------- STRATEGY (10 Q) ----------
+async function renderStrategyQuestion(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const qs = CONTENT.strategy.questions;
+  if (t.idx >= qs.length) {
+    if (!t.elderShown) {
+      t.elderShown = true;
+      const se = CONTENT.intro.strategyElder;
+      const video = g === "m" ? "elder_strategy_m" : "elder_strategy_f";
+      const caption = se.title + "\n\n" + genderize(se.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
+      return api.sendVideo(chatId, mediaPath(video + ".mp4"), caption, {
+        ...VIDEO_META[video],
+        reply_markup: ikb([[btn((se.btn || "Открыть результат") + " →", "str:result")]])
+      });
+    }
+    const res = scoreStrategy(t.answers, g);
+    saveResult(user, "strategy", {
+      point: "Точка 0",
+      title: "Твоя стратегия выбора",
+      lead: res.name,
+      strong: res.strong,
+      attention: res.attention,
+      full: res.full,
+      raw: res
+    });
+    markStepDone(user, "strategy");
+    user.activeTest = null;
+    const txt = "✦ Итог: Твоя стратегия выбора\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
+    return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Продолжить путь →", "st:next")]]))
+  }
+  const q = qs[t.idx];
+  t.shownStages = t.shownStages || {};
+  if (q.st && !t.shownStages[q.st]) {
+    t.shownStages[q.st] = true;
+    return sendStrategyStageIntro(api, chatId, q.st, g);
+  }
+  const keys = ["act", "obs", "cre", "sup"];
+  const rawOpts = q.a || q.o || [];
+  const order = Array.isArray(q.perm) && q.perm.length === rawOpts.length ? q.perm : rawOpts.map((_, i) => i);
+  const stageName = (CONTENT.strategy.stages && CONTENT.strategy.stages[q.st] && CONTENT.strategy.stages[q.st].title) || "";
+  const qText = "Твоя стратегия выбора · Вопрос " + (t.idx + 1) + " из " + qs.length + (stageName ? " (" + stageName + ")" : "") + "\n\n" + genderize(q.q || "", g);
+  const opts = order.map((origIdx) => genderize(rawOpts[origIdx], g));
+  const codes = order.map((origIdx) => keys[origIdx]);
+  return sendTestPoll(api, chatId, user, qText, opts, { testId: "strategy", idx: t.idx, codes });
+}
+
+// ---------- CHILDHOOD (8 STORIES) ----------
+async function renderChildhoodQuestion(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const stories = CONTENT.childhood.stories;
+  if (t.idx >= stories.length) {
+    const res = scoreChildhood(t.answers, g);
+    saveResult(user, "childhood", {
+      point: "Точка 0",
+      title: "Истории одного детства",
+      lead: res.lead,
+      strong: res.strong,
+      attention: res.attention,
+      full: res.full,
+      raw: res
+    });
+    markStepDone(user, "childhood");
+    user.activeTest = null;
+    const txt = "✦ Итог: Истории одного детства\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
+    return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]))
+  }
+  const s = stories[t.idx];
+  const qText = "Истории одного детства · " + (t.idx + 1) + " из " + stories.length + "\n\n" + genderize(s.text, g) + "\n" + genderize(s.question, g);
+  const opts = s.options.map((o) => genderize(o.text, g));
+  const codes = s.options.map((o) => o.code);
+  return sendTestPoll(api, chatId, user, qText, opts, { testId: "childhood", idx: t.idx, codes });
+}
+
+// ---------- WHEEL INIT (8 SPHERES, 0-10) ----------
+async function renderWheelInit(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const spheres = CONTENT.wheel.spheres;
+  if (t.idx >= spheres.length) {
+    const lines = spheres.map((s, i) => "• " + s.name + ": " + t.scores[i] + "/10");
+    saveResult(user, "wheel_init", {
+      point: "Точка А",
+      title: "Колесо жизненного баланса",
+      lead: "Интуитивная оценка 8 сфер сохранена",
+      strong: "Высокие оценки: " + spheres.map((s, i) => ({ n: s.name, v: t.scores[i] })).sort((a, b) => b.v - a.v).slice(0, 3).map((x) => x.n + " (" + x.v + ")").join(", "),
+      attention: "Сравним эти ощущения с подробными вопросами на следующем шаге.",
+      full: lines.join("\n"),
+      raw: t.scores
+    });
+    markStepDone(user, "wheel_init");
+    user.activeTest = null;
+    return sendWheelChart(api, chatId,
+      { title: "Колесо жизненного баланса · по ощущениям", labels: wheelLabels(), series: [{ name: "По ощущениям", color: "#f6c768", values: t.scores.slice() }] },
+      "✦ Колесо по ощущениям собрано:\n\n" + lines.join("\n") + "\n\nСохранено в таблице результатов.",
+      ikb([[btn("Узнать, как на самом деле →", "st:next")]]), "Колесо жизненного баланса · по ощущениям");
+  }
+  const s = spheres[t.idx];
+  const r1 = [0, 1, 2, 3, 4, 5].map((n) => btn(String(n), "wi:" + t.idx + ":" + n));
+  const r2 = [6, 7, 8, 9, 10].map((n) => btn(String(n), "wi:" + t.idx + ":" + n));
+  const txt = "Колесо баланса · Сфера " + (t.idx + 1) + " из " + spheres.length + "\n\n" + s.name + "\nНасколько она наполнена сейчас по ощущениям (0–10)?";
+  return editOrSend(api, chatId, msgId, txt, ikb([r1, r2]));
+}
+
+// ---------- WHEEL REALITY (24 Q + IMPROVE + TERM) ----------
+async function renderWheelReality(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const spheres = CONTENT.wheel.spheres;
+  if (t.sIdx >= spheres.length) {
+    const initScores = (user.results.wheel_init && user.results.wheel_init.raw) || [];
+    const res = scoreRealityWheel(initScores, t.spheres, g);
+    saveResult(user, "wheel_real", {
+      point: "Точка А",
+      title: "Колесо: как на самом деле",
+      lead: res.lead,
+      strong: res.strong,
+      attention: res.attention,
+      full: res.full,
+      raw: { spheres: t.spheres, monthIds: res.month.map((x) => x.id) }
+    });
+    markStepDone(user, "wheel_real");
+    user.activeTest = null;
+    const txt = [
+      "✦ Итог: Колесо «как на самом деле»",
+      "",
+      res.full,
+      "",
+      res.strong,
+      res.lead,
+      "",
+      "Сохранено в «Моей таблице результатов»."
+    ].join("\n");
+    return sendWheelChart(api, chatId, {
+      title: "Колесо баланса · ощущения и ответы",
+      labels: wheelLabels(),
+      series: [
+        { name: "По ощущениям", color: "#f6c768", values: spheres.map((_, i) => (initScores[i] != null ? initScores[i] : 0)) },
+        { name: "После вопросов", color: "#8ab8ff", values: spheres.map((sp2, i) => (t.spheres[i] && t.spheres[i].avg != null ? t.spheres[i].avg : 0)) }
+      ]
+    }, txt, ikb([[btn("Дальше по пути →", "st:next")]]), "Колесо баланса · ощущения и ответы");
+  }
+
+  const sp = spheres[t.sIdx];
+  if (t.phase === "q") {
+    const q = sp.questions[t.qIdx];
+    const num = t.sIdx * 3 + t.qIdx + 1;
+    const qText = "Колесо: как на самом деле · Вопрос " + num + " из 24\nСфера: " + sp.name + "\n\n" + genderize(q.text, g);
+    const opts = q.options.map((o) => genderize(o.text, g));
+    const scores = q.options.map((o, i) => o.score ?? (i + 1) * 2);
+    return sendTestPoll(api, chatId, user, qText, opts, { testId: "wheel_real", sIdx: t.sIdx, qIdx: t.qIdx, scores });
+  }
+  if (t.phase === "improve") {
+    const avg = Math.round((t.curRatings.reduce((a, b) => a + b, 0) / t.curRatings.length) * 10) / 10;
+    const txt = "Сфера «" + sp.name + "» · оценка по ответам: " + avg + "/10.\n\nХочешь улучшить эту сферу?";
+    return editOrSend(api, chatId, msgId, txt, ikb([[btn("Хочу улучшить", "wr:imp:yes")], [btn("Пока устраивает", "wr:imp:no")]]));
+  }
+  if (t.phase === "term") {
+    const txt = "Сфера «" + sp.name + "» · В какой срок хочешь заметить перемены?";
+    const rows = CONTENT.wheel.terms.map((tm) => [btn(tm.label, "wr:term:" + tm.id)]);
+    return editOrSend(api, chatId, msgId, txt, ikb(rows));
+  }
+}
+
+// ---------- DIALOG (5 TURNS) ----------
+async function renderDialogTurn(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const turns = CONTENT.dialog.turns;
+  if (t.idx >= turns.length) {
+    const res = scoreDialog(t.answers, g, t.picks || null);
+    saveResult(user, "dialog", {
+      point: "Точка А",
+      title: "Кто сейчас выбирает",
+      lead: res.lead,
+      strong: res.strong,
+      attention: res.attention,
+      full: res.full,
+      raw: res
+    });
+    markStepDone(user, "dialog");
+    user.activeTest = null;
+    return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]));
+  }
+  const turn = turns[t.idx];
+  const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + turns.length + "\n" + turn.speaker + ": «" + genderize(turn.text, g) + "»";
+  const opts = turn.options.map((o) => genderize(o.text, g));
+  return sendTestPoll(api, chatId, user, qText, opts, { testId: "dialog", idx: t.idx });
+}
+
+// ---------- BG16 (21 Q + ECHO + 5 STYLE + 9 DEEP) ----------
+async function renderBg16(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const B = CONTENT.bg16;
+
+  if (t.phase === "q") {
+    if (t.idx >= B.questions.length) {
+      // pick top 3 candidate lead codes for echo check
+      const leadCodes = ["NT", "RZ", "ZH", "SR", "ZS", "TI"];
+      const cnt = {};
+      for (const c of leadCodes) cnt[c] = 0;
+      for (const a of t.answers) if (cnt[a] !== undefined) cnt[a]++;
+      t.echoKeys = leadCodes.sort((a, b) => cnt[b] - cnt[a]).slice(0, 3);
+      t.phase = "echo";
+      t.idx = 0;
+      return renderBg16(api, chatId, user, msgId);
+    }
+    const q = B.questions[t.idx];
+    const qText = "Ведущее фоновое состояние · " + (t.idx + 1) + " из " + B.questions.length + "\nСфера: " + q.sphere + "\n\n" + genderize(q.text, g);
+    const opts = q.options.map((o) => genderize(o.text, g));
+    const codes = q.options.map((o) => o.code);
+    return sendTestPoll(api, chatId, user, qText, opts, { testId: "bg16", phase: "q", idx: t.idx, codes });
+  }
+
+  if (t.phase === "echo") {
+    if (t.idx >= t.echoKeys.length) {
+      t.phase = "style";
+      t.idx = 0;
+      return renderBg16(api, chatId, user, msgId);
+    }
+    const code = t.echoKeys[t.idx];
+    const echoText = genderize(B.profiles[code].echo, g);
+    const qText = "Небольшая сверка · " + (t.idx + 1) + " из " + t.echoKeys.length + "\n\n" + echoText;
+    return sendTestPoll(api, chatId, user, qText, B.echoOpts, { testId: "bg16", phase: "echo", idx: t.idx, code });
+  }
+
+  if (t.phase === "style") {
+    if (t.idx >= B.styleQuestions.length) {
+      t.phase = "deep";
+      t.idx = 0;
+      return renderBg16(api, chatId, user, msgId);
+    }
+    const sq = B.styleQuestions[t.idx];
+    const qText = "Как ты восстанавливаешь силы · " + (t.idx + 1) + " из " + B.styleQuestions.length + "\n\n" + genderize(sq.text, g);
+    const opts = sq.options.map((o) => genderize(o.text, g));
+    const codes = sq.options.map((o) => o.code);
+    return sendTestPoll(api, chatId, user, qText, opts, { testId: "bg16", phase: "style", idx: t.idx, sqId: sq.id, codes });
+  }
+
+  if (t.phase === "deep") {
+    if (t.idx >= B.deepQuestions.length) {
+      const res = scoreBg16(t, g);
+      saveResult(user, "bg16", {
+        point: "Точка А",
+        title: "Ведущее фоновое состояние",
+        lead: res.lead,
+        strong: res.strong,
+        attention: res.attention,
+        full: res.full,
+        raw: res
+      });
+      markStepDone(user, "bg16");
+      user.activeTest = null;
+      const txt = "✦ Итог: Ведущее фоновое состояние\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
+      return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]))
+    }
+    const dq = B.deepQuestions[t.idx];
+    const qText = "Разбор состояния · " + (t.idx + 1) + " из " + B.deepQuestions.length + "\n\n" + genderize(dq.text, g);
+    const opts = dq.options.map((o) => genderize(o.text, g));
+    const codes = dq.options.map((o) => o.code);
+    return sendTestPoll(api, chatId, user, qText, opts, { testId: "bg16", phase: "deep", idx: t.idx, codes });
+  }
+}
+
+// ---------- BETRAY (ALL 24 QUESTIONS / 48 MANIFESTATIONS) ----------
+async function renderBetrayQuestion(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const qs = CONTENT.betray.questions;
+  if (t.idx >= qs.length) {
+    const res = scoreBetray(t.answers, g);
+    saveResult(user, "betray", {
+      point: "Точка А",
+      title: "Круг тени и опоры",
+      lead: res.lead,
+      strong: res.strong,
+      attention: res.attention,
+      full: res.full,
+      raw: res
+    });
+    markStepDone(user, "betray");
+    user.activeTest = null;
+    const txt = "✦ Итог: Круг тени и опоры\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».";
+    return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]))
+  }
+  const q = qs[t.idx];
+  // Alternate display order so shadow/support side isn't always option 1
+  const flip = t.idx % 2 === 1;
+  const opt1 = flip ? { side: "sp", text: q.supportOption } : { side: "sh", text: q.shadowOption };
+  const opt2 = flip ? { side: "sh", text: q.shadowOption } : { side: "sp", text: q.supportOption };
+  const txt = [
+    "Круг тени и опоры · " + (t.idx + 1) + " из " + qs.length,
+    "",
+    genderize(q.prompt, g),
+    "",
+    "1. " + genderize(opt1.text, g),
+    "",
+    "2. " + genderize(opt2.text, g)
+  ].join("\n");
+  return editOrSend(api, chatId, msgId, txt, ikb([[btn("← 1", "bt:" + t.idx + ":" + opt1.side), btn("Иногда", "bt:" + t.idx + ":mid"), btn("2 →", "bt:" + t.idx + ":" + opt2.side)]]));
+}
+
+// ---------- VALUES ----------
+async function renderValuesStep(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const V = CONTENT.values;
+
+  if (t.phase === "sphere") {
+    const rows = V.spheres.slice(0, 8).map((s, i) => [btn(s.name, "vl:sp:" + i)]);
+    return editOrSend(api, chatId, msgId, "Точка А · Система ценностей\n\n" + V.intro + "\n\nВыбери сферу, которая сейчас для тебя важнее всего:", ikb(rows));
+  }
+  if (t.phase === "goal") {
+    const goals = V.goals[t.sphereIdx] || V.goals[0] || ["Увеличить ясность и результат"];
+    const rows = goals.map((gl, i) => [btn(gl, "vl:gl:" + i)]);
+    return editOrSend(api, chatId, msgId, "Система ценностей · Выбери цель в этой сфере:", ikb(rows));
+  }
+  if (t.phase === "domains") {
+    if (t.dIdx >= V.domains.length) {
+      t.phase = "evidence";
+      t.eIdx = 0;
+      return renderValuesStep(api, chatId, user, msgId);
+    }
+    const d = V.domains[t.dIdx];
+    const opts = [
+      { k: "a", text: d.a, tag: d.ta || d.aTag || d.ka || "a" },
+      { k: "b", text: d.b, tag: d.tb || d.bTag || d.kb || "b" }
+    ];
+    if (d.c) opts.push({ k: "c", text: d.c, tag: d.tc || d.cTag || d.kc || "c" });
+    const qText = "Система ценностей · " + (t.dIdx + 1) + " из " + V.domains.length + "\n" + d.n + "\n\n" + genderize(d.q, g);
+    const pollOpts = opts.map((o) => genderize(o.text, g));
+    const keys = opts.map((o) => o.k);
+    return sendTestPoll(api, chatId, user, qText, pollOpts, { testId: "values", phase: "domains", dIdx: t.dIdx, keys });
+  }
+  if (t.phase === "evidence") {
+    if (t.eIdx >= V.evidence.length) {
+      const res = scoreValues(t, g);
+      saveResult(user, "values", {
+        point: "Точка А",
+        title: "Система ценностей",
+        lead: res.lead,
+        strong: res.strong,
+        attention: res.attention,
+        full: res.full,
+        raw: res
+      });
+      markStepDone(user, "values");
+      user.activeTest = null;
+      return sendLongResult(api, chatId, msgId, "✦ Итог: Система ценностей\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]));
+    }
+    const ev = V.evidence[t.eIdx];
+    const qText = "Система ценностей · Реальные решения (" + (t.eIdx + 1) + " из " + V.evidence.length + ")\n\n" + genderize(ev.question, g);
+    const opts = ev.choices.map((c) => genderize(c.label, g));
+    const codes = ev.choices.map((c) => c.code);
+    return sendTestPoll(api, chatId, user, qText, opts, { testId: "values", phase: "evidence", eIdx: t.eIdx, codes });
+  }
+}
+
+// ---------- SECONDARY BENEFITS ----------
+async function renderBenefitStep(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const B = CONTENT.benefit;
+
+  if (t.phase === "sphere") {
+    const rows = B.spheres.slice(0, 8).map((s, i) => [btn(s.name, "bf:sp:" + i)]);
+    return editOrSend(api, chatId, msgId, "Точка А · Вторичные выгоды\n\n" + B.intro + "\n\nВыбери сферу для исследования:", ikb(rows));
+  }
+  if (t.phase === "goal") {
+    const sp = B.spheres[t.sphereIdx] || B.spheres[0];
+    const rows = sp.goals.map((gl, i) => [btn(gl, "bf:gl:" + i)]);
+    return editOrSend(api, chatId, msgId, "Вторичные выгоды · Сфера: " + sp.name + "\nВыбери желаемый результат:", ikb(rows));
+  }
+  if (t.phase === "primary") {
+    const selected = t.primary || [];
+    const rows = B.needs.map((n) => {
+      const on = selected.includes(n.id);
+      return [btn((on ? "🟢 " : "⚪ ") + n.name, "bf:nd:" + n.id)];
+    });
+    if (selected.length >= 1) {
+      rows.push([btn("Продолжить (" + selected.length + "/3) →", "bf:nd_go")]);
+    }
+    const txt = "Вторичные выгоды · Что даст тебе этот результат?\nМожно выбрать несколько вариантов (до 3) — выбранные отмечаются зеленым кружочком (отмечено: " + selected.length + " из 3):";
+    return editOrSend(api, chatId, msgId, txt, ikb(rows));
+  }
+  if (t.phase === "questions") {
+    if (t.qIdx >= t.qQueue.length) {
+      const res = scoreBenefit(t, g);
+      saveResult(user, "benefit", {
+        point: "Точка А",
+        title: "Вторичные выгоды",
+        lead: res.lead,
+        strong: res.strong,
+        attention: res.attention,
+        full: res.full,
+        raw: res
+      });
+      markStepDone(user, "benefit");
+      user.activeTest = null;
+      return sendLongResult(api, chatId, msgId, "✦ Итог: Вторичные выгоды\n\n" + res.full + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]));
+    }
+    const q = t.qQueue[t.qIdx];
+    const qText = "Вторичные выгоды · Вопрос " + (t.qIdx + 1) + " из " + t.qQueue.length + "\n\n" + genderize(q.q, g);
+    const opts = [genderize(q.a, g), genderize(q.b, g)];
+    return sendTestPoll(api, chatId, user, qText, opts, { testId: "benefit", phase: "questions", qIdx: t.qIdx, sides: ["a", "b"] });
+  }
+}
+
+// ---------- WISH SKY ----------
+async function renderWishGoals(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const monthIds = (user.results.wheel_real && user.results.wheel_real.raw && user.results.wheel_real.raw.monthIds) || [];
+  const spheres = monthIds.length
+    ? CONTENT.wish.spheres.filter((s) => monthIds.includes(s.id))
+    : CONTENT.wish.spheres.slice(0, 4);
+
+  const chips = [];
+  for (const s of spheres) {
+    chips.push({ text: s.chips[0], sphere: s.name });
+    if (chips.length < 6 && s.chips[1]) chips.push({ text: s.chips[1], sphere: s.name });
+  }
+  t.chips = chips.slice(0, 6);
+  const rows = t.chips.map((c, i) => {
+    const on = t.selected.includes(c.text);
+    return [btn((on ? "🟢 " : "⚪ ") + c.text, "ws:ch:" + i)];
+  });
+  rows.push([btn("✎ Написать свою цель", "ws:custom")]);
+  if (t.selected.length >= 1) {
+    rows.push([btn("Зажечь звезды (" + t.selected.length + "/3) →", "ws:to_quantum")]);
+  }
+  const chosenTxt = t.selected.length ? "\n\nВыбрано (" + t.selected.length + "/3):\n" + t.selected.map((x, i) => (i + 1) + ". " + x).join("\n") : "";
+  return editOrSend(api, chatId, msgId, "Точка Б · Небо желаний\n\n" + genderize(CONTENT.wish.intro, g) + "\n\nМожно выбрать несколько вариантов (до 3) — выбранные отмечаются зеленым кружочком." + chosenTxt, ikb(rows));
+}
+
+// ---------- AFTER SKY (5 LAYERS) ----------
+async function renderAfterSky(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const layers = CONTENT.intro.afterSkyLayers;
+  const l = layers[t.idx];
+  const isLast = t.idx >= layers.length - 1;
+  const extra = [];
+  if (t.idx === 0 && user.results.bg16) extra.push("Твой сигнал: " + user.results.bg16.lead);
+  if (t.idx === 1 && user.results.betray) extra.push("Твой сигнал: " + user.results.betray.lead);
+  if (t.idx === 2 && user.results.values) extra.push("Твой сигнал: " + user.results.values.lead);
+  const txt = [
+    "Твоя карта пути · Открытие " + (t.idx + 1) + " из " + layers.length,
+    "",
+    l.title,
+    genderize(l.text, g),
+    extra.length ? "\n" + extra.join("\n") : ""
+  ].filter(Boolean).join("\n");
+  return editOrSend(api, chatId, msgId, txt, ikb([[btn(isLast ? "Открыть персональный разбор →" : "Следующий слой →", isLast ? "as:done" : "as:next")]]));
+}
+
+// ---------- STAGE 2: 12 WEEKS OF ALCHEMIST ----------
+async function showStage2BranchPick(api, chatId, user, msgId) {
+  const g = user.gender || "f";
+  const s2 = CONTENT.stage2;
+  const lines = s2.branches.map((b, i) => (i + 1) + ". " + b.name + " — " + b.subtitle);
+  const rows = s2.branches.map((b) => [btn("✦ " + b.name, "s2:br:" + b.id)]);
+  return editOrSend(api, chatId, msgId, "✦ " + s2.title + "\n\n" + genderize(s2.intro, g) + "\n\n" + lines.join("\n"), ikb(rows));
+}
+
+async function showStage2Current(api, chatId, user, msgId) {
+  const s2 = user.stage2;
+  const g = user.gender || "f";
+  if (!s2.branchId) return showStage2BranchPick(api, chatId, user, msgId);
+  const branch = CONTENT.stage2.branches.find((b) => b.id === s2.branchId) || CONTENT.stage2.branches[0];
+
+  if (user.activeTest && user.activeTest.id === "retest") {
+    return renderRetestWheel(api, chatId, user, msgId);
+  }
+
+  // Weekend days: dayIndex 5 = Saturday, 6 = Sunday
+  if (s2.dayIndex === 5) {
+    const sat = CONTENT.stage2.weekend.saturday;
+    user.awaitingInput = { type: "s2_gratitude" };
+    return editOrSend(api, chatId, msgId,
+      "Цикл " + s2.cycle + "/3 · Неделя " + s2.week + "/4 · Суббота\n\n" + sat.title + "\n\n" + genderize(sat.text, g) + "\n\nНапиши благодарность сообщением или нажми кнопку ниже:",
+      ikb([[btn("Зафиксировать субботу →", "s2:wk_sat")]])
+    );
+  }
+  if (s2.dayIndex === 6) {
+    const sun = CONTENT.stage2.weekend.sunday;
+    const weekDone = s2.completedDays.filter((d) => d.cycle === s2.cycle && d.week === s2.week).length;
+    user.awaitingInput = { type: "s2_checkin" };
+    return editOrSend(api, chatId, msgId,
+      "Цикл " + s2.cycle + "/3 · Неделя " + s2.week + "/4 · Воскресенье\n\n" + sun.title +
+      "\nНа этой неделе засчитано шагов: " + weekDone + " из 5 (без оценок — просто факт).\n\n" +
+      genderize(sun.text, g),
+      ikb([[btn("Завершить неделю " + s2.week + " →", "s2:wk_sun")]])
+    );
+  }
+
+  const weekObj = branch.weeks[(s2.week - 1) % branch.weeks.length];
+  const dayObj = weekObj.days[s2.dayIndex];
+  const txt = [
+    "✦ 12 недель Алхимика · Ветка «" + branch.name + "»",
+    "Цикл " + s2.cycle + " из 3 · Неделя " + s2.week + " из 4 · День " + (s2.dayIndex + 1) + " из 5",
+    "Тема недели: " + weekObj.theme,
+    "",
+    "Задание дня: «" + dayObj.title + "»",
+    "Формула: Выбираю — Делаю — Сделано (любой уровень дает одинаковый зачет):",
+    "",
+    "1. Минимум: " + genderize(dayObj.min, g),
+    "2. Спокойно: " + genderize(dayObj.calm, g),
+    "3. Смело: " + genderize(dayObj.bold, g)
+  ].join("\n");
+  return editOrSend(api, chatId, msgId, txt, ikb([
+    [btn("Выбираю: Минимум", "s2:pick:min"), btn("Выбираю: Спокойно", "s2:pick:calm")],
+    [btn("Выбираю: Смело", "s2:pick:bold")],
+    [btn("Не сегодня (пауза)", "s2:skip")]
+  ]));
+}
+
+async function renderRetestWheel(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const spheres = CONTENT.wheel.spheres;
+  if (t.idx >= spheres.length) {
+    const init = (user.results.wheel_init && user.results.wheel_init.raw) || [];
+    const lines = spheres.map((s, i) => {
+      const before = init[i] != null ? init[i] : "—";
+      const after = t.scores[i];
+      return "• " + s.name + ": было " + before + "/10 → стало " + after + "/10";
+    });
+    const cycleNum = user.stage2.cycle;
+    user.stage2.retestHistory.push({ cycle: cycleNum, wheel: t.scores, at: Date.now() });
+    saveResult(user, "retest_" + cycleNum, {
+      point: "Этап 2 · 12 недель",
+      title: "Было и стало · Цикл " + cycleNum,
+      lead: "Замер после 4 недель сохранен",
+      strong: "Сравнение по 8 сферам без оценок — просто видимый сдвиг пути.",
+      attention: "Выбери фокус на следующий 4-недельный цикл.",
+      full: lines.join("\n"),
+      raw: t.scores
+    });
+    user.activeTest = null;
+    const retestChart = {
+      title: "Было и стало · Цикл " + cycleNum,
+      labels: wheelLabels(),
+      series: [
+        { name: "Точка А (в начале)", color: "#f6c768", values: spheres.map((_, i) => (init[i] != null ? init[i] : 0)) },
+        { name: "Цикл " + cycleNum, color: "#8ab8ff", values: t.scores.slice() }
+      ]
+    };
+    if (user.stage2.cycle < 3) {
+      user.stage2.cycle += 1;
+      user.stage2.week = 1;
+      user.stage2.dayIndex = 0;
+      return sendWheelChart(api, chatId, retestChart,
+        "✦ Было и стало · Цикл " + cycleNum + " завершен!\n\n" + lines.join("\n") + "\n\nВпереди Цикл " + user.stage2.cycle + " из 3. Можешь оставить ту же ветку или выбрать новую.",
+        ikb([[btn("Начать цикл " + user.stage2.cycle + " →", "s2:next_day")], [btn("Сменить ветку", "s2:change_branch")]])
+      );
+    } else {
+      user.stage2.cycle = 1;
+      user.stage2.week = 1;
+      user.stage2.dayIndex = 0;
+      return sendWheelChart(api, chatId, retestChart,
+        "✦ Поздравляю! Все 12 недель (3 цикла) пройдены!\n\n" + lines.join("\n") + "\n\nТвоя личная карта сохранена в таблице результатов. Можешь начать новый цикл в любой момент.",
+        ikb([[btn("Начать новый круг 12 недель →", "s2:change_branch")]])
+      );
+    }
+  }
+  const s = spheres[t.idx];
+  const r1 = [0, 1, 2, 3, 4, 5].map((n) => btn(String(n), "rt:" + t.idx + ":" + n));
+  const r2 = [6, 7, 8, 9, 10].map((n) => btn(String(n), "rt:" + t.idx + ":" + n));
+  return editOrSend(api, chatId, msgId, "Повторное Колесо (4 недели) · Сфера " + (t.idx + 1) + " из 8\n\n" + s.name + "\nОцени сферу сейчас (0–10):", ikb([r1, r2]));
+}
+
+// ---------- КНИГА «АРХИТЕКТУРА ЛИЧНОСТИ» ----------
+
+const BOOK_TOC_PER_PAGE = 8;
+
+function bookData() {
+  return CONTENT.book || { title: "Архитектура личности", author: "Майя Явь", chapters: [] };
+}
+
+function bookParaText(p) {
+  if (typeof p === "string") return p;
+  return p.h.startsWith("✦") ? p.h : "✦ " + p.h;
+}
+
+function bookBottomRow() {
+  return [btn("📄 Полная книга (PDF)", "book:pdf"), btn("↩ Вернуться в игру", "book:return")];
+}
+
+// Куда ведет «назад»/«дальше» с края главы: на соседнюю главу
+function bookPrevTarget(chIdx, pgIdx) {
+  const chs = bookData().chapters;
+  if (pgIdx > 0) return "book:ch:" + chIdx + ":" + (pgIdx - 1);
+  if (chIdx > 0) return "book:ch:" + (chIdx - 1) + ":" + (chs[chIdx - 1].pages.length - 1);
+  return null;
+}
+
+function bookNextTarget(chIdx, pgIdx) {
+  const chs = bookData().chapters;
+  if (pgIdx < chs[chIdx].pages.length - 1) return "book:ch:" + chIdx + ":" + (pgIdx + 1);
+  if (chIdx < chs.length - 1) return "book:ch:" + (chIdx + 1) + ":0";
+  return null;
+}
+
+async function showBookToc(api, chatId, msgId, tocPage = 0) {
+  const b = bookData();
+  const chs = b.chapters;
+  const totalPages = Math.max(1, Math.ceil(chs.length / BOOK_TOC_PER_PAGE));
+  const tp = Math.min(Math.max(0, tocPage), totalPages - 1);
+  const from = tp * BOOK_TOC_PER_PAGE;
+  const slice = chs.slice(from, from + BOOK_TOC_PER_PAGE);
+  const lines = [
+    "📖 " + b.title,
+    b.author,
+    "",
+    "Оглавление · выбери главу" + (totalPages > 1 ? " (часть " + (tp + 1) + " из " + totalPages + ")" : "")
+  ];
+  slice.forEach((ch, i) => {
+    lines.push("");
+    lines.push((from + i + 1) + ". " + ch.title + (ch.subtitle ? "\n     " + ch.subtitle : ""));
+  });
+  lines.push("");
+  lines.push("Читай прямо здесь, а полный практикум из " + (b.pdfPages || 54) + " страниц открывается кнопкой PDF.");
+  const rows = slice.map((ch, i) => [btn((from + i + 1) + ". " + ch.title, "book:ch:" + (from + i) + ":0")]);
+  if (totalPages > 1) {
+    const nav = [];
+    if (tp > 0) nav.push(btn("← Предыдущие главы", "book:toc:" + (tp - 1)));
+    if (tp < totalPages - 1) nav.push(btn("Следующие главы →", "book:toc:" + (tp + 1)));
+    if (nav.length) rows.push(nav);
+  }
+  rows.push([btn("📄 Открыть полную книгу (PDF)", "book:pdf")]);
+  rows.push([btn("↩ Вернуться в игру", "book:return")]);
+  return editOrSend(api, chatId, msgId, lines.join("\n").slice(0, 3900), ikb(rows));
+}
+
+async function showBookPage(api, chatId, msgId, chIdx, pgIdx) {
+  const b = bookData();
+  const chs = b.chapters;
+  if (!chs.length) return showBookToc(api, chatId, msgId, 0);
+  chIdx = Math.min(Math.max(0, chIdx), chs.length - 1);
+  const ch = chs[chIdx];
+  pgIdx = Math.min(Math.max(0, pgIdx), ch.pages.length - 1);
+  const page = ch.pages[pgIdx] || [];
+  const head = ["📖 Глава " + (chIdx + 1) + " из " + chs.length + " · стр. " + (pgIdx + 1) + "/" + ch.pages.length, ch.title];
+  if (ch.subtitle && pgIdx === 0) head.push(ch.subtitle);
+  const body = page.map(bookParaText).join("\n\n");
+  const text = (head.join("\n") + "\n\n" + body).slice(0, 4000);
+  const nav = [];
+  const prev = bookPrevTarget(chIdx, pgIdx);
+  const next = bookNextTarget(chIdx, pgIdx);
+  nav.push(prev ? btn("← Назад", prev) : btn("· · ·", "book:noop"));
+  nav.push(btn("Оглавление", "book:toc"));
+  nav.push(next ? btn("Дальше →", next) : btn("· · ·", "book:noop"));
+  return editOrSend(api, chatId, msgId, text, ikb([nav, bookBottomRow()]));
+}
+
+async function sendBookPdf(api, chatId) {
+  const b = bookData();
+  const caption = "📖 " + b.title + " · " + b.author + " (" + (b.pdfPages || 54) + " стр.)";
+  const markup = ikb([[btn("↩ Вернуться в игру", "book:return")]]);
+  if (typeof api.sendDocument === "function") {
+    return api.sendDocument(chatId, mediaPath("arhitektura_lichnosti.pdf"), caption, { reply_markup: markup });
+  }
+  return api.sendMessage(chatId, caption, { reply_markup: markup });
+}
+
+// Возврат из книги ровно туда, где игрок остановился: без перезапуска начатого теста или инициации
+async function returnFromBook(api, chatId, user) {
+  const g = user.gender || "f";
+  if (user.awaitingInput && user.awaitingInput.type === "init_birth_fix") {
+    return api.sendMessage(chatId, BIRTH_FIX_PROMPT);
+  }
+  if (!user.stage2.active) {
+    const step = STAGE1_STEPS[user.stepIndex];
+    const aw = user.awaitingInput;
+    if (step && step.id === "init" && aw && aw.type === "init_birth") {
+      return api.sendMessage(chatId, (user.name ? "Приятно познакомиться, " + user.name + "!\n" : "") + "Напиши свою дату рождения — в любом удобном виде (например, 15.05.1990 или 15051990).\n\nТвои данные никуда не передаются: дата нужна только внутри игры для личного расчета.");
+    }
+    if (step && step.id === "init" && aw && aw.type === "init_gender") {
+      return api.sendMessage(chatId, "И последний штрих инициации — выбери обращение (М или Ж):", {
+        reply_markup: ikb([[btn("М ♂", "init:g:m"), btn("Ж ♀", "init:g:f")]])
+      });
+    }
+    const t = user.activeTest;
+    if (step && t && t.id === step.id) {
+      const has = (a) => Array.isArray(a) && a.length > 0;
+      switch (t.id) {
+        case "strategy":
+          if (t.started || (t.idx || 0) > 0 || (user.activePoll && user.activePoll.testId === "strategy")) return renderStrategyQuestion(api, chatId, user, null);
+          break;
+        case "childhood":
+          if ((t.idx || 0) > 0) return renderChildhoodQuestion(api, chatId, user, null);
+          break;
+        case "wheel_init":
+          if ((t.idx || 0) > 0) return renderWheelInit(api, chatId, user, null);
+          break;
+        case "wheel_real":
+          if ((t.sIdx || 0) > 0 || (t.qIdx || 0) > 0 || has(t.spheres) || has(t.curRatings) || (t.phase && t.phase !== "q"))
+            return renderWheelReality(api, chatId, user, null);
+          break;
+        case "dialog":
+          if ((t.idx || 0) > 0) return renderDialogTurn(api, chatId, user, null);
+          break;
+        case "bg16":
+          if ((t.idx || 0) > 0 || (t.phase && t.phase !== "q")) return renderBg16(api, chatId, user, null);
+          break;
+        case "betray":
+          if ((t.idx || 0) > 0) return renderBetrayQuestion(api, chatId, user, null);
+          break;
+        case "values":
+          if (t.started || (t.sphereIdx || 0) > 0 || (t.phase && t.phase !== "sphere")) return renderValuesStep(api, chatId, user, null);
+          break;
+        case "benefit":
+          if (t.started || (t.sphereIdx || 0) > 0 || (t.phase && t.phase !== "sphere")) return renderBenefitStep(api, chatId, user, null);
+          break;
+        case "wish":
+          if (has(t.selected) || (t.phase && t.phase !== "goals") || (aw && aw.type === "wish_custom_goal"))
+            return renderWishGoals(api, chatId, user, null);
+          break;
+        case "after_sky":
+          if ((t.idx || 0) > 0) return renderAfterSky(api, chatId, user, null);
+          break;
+      }
+    }
+  }
+  return showCurrentStep(api, chatId, user, null);
+}
+
+// ---------- MENU VIEWS ----------
+
+async function showResultsTable(api, chatId, user, msgId = null) {
+  const entries = Object.values(user.results || {});
+  if (!entries.length) {
+    return editOrSend(api, chatId, msgId, "Моя таблица результатов\n\nЗдесь автоматически будут собираться расшифровки всех пройденных блоков по порядку пути. Начни игру, чтобы открыть первую запись.", ikb([[btn("Продолжить путь →", "st:next")]]));
+  }
+  const groups = ["Точка 0", "Точка А", "Точка Б", "Этап 2 · 12 недель"];
+  const lines = ["✦ МОЯ ТАБЛИЦА РЕЗУЛЬТАТОВ", ""];
+  const buttons = [];
+  for (const grp of groups) {
+    const list = entries.filter((e) => e.point === grp);
+    if (!list.length) continue;
+    lines.push("— " + grp + " —");
+    for (const item of list) {
+      lines.push("• " + item.title + ": " + item.lead);
+      if (item.strong) lines.push("  Сильные стороны: " + item.strong.slice(0, 130));
+      if (item.attention) lines.push("  Внимание: " + item.attention.slice(0, 130));
+      buttons.push([btn("Полная расшифровка: " + item.title, "tbl:" + item.id)]);
+    }
+    lines.push("");
+  }
+  const doneCount = MANDATORY_RESULT_IDS.filter((id) => Boolean(user.results[id])).length;
+  const open = doneCount === MANDATORY_RESULT_IDS.length;
+  buttons.push([btn(open ? "🔓 Твой персональный разбор" : "🔒 Персональный разбор (" + doneCount + "/" + MANDATORY_RESULT_IDS.length + ")", open ? "tbl:synth" : "tbl:locked")]);
+  return editOrSend(api, chatId, msgId, lines.join("\n").slice(0, 3900), ikb(buttons));
+}
+
+async function showWishesMenu(api, chatId, user) {
+  const w = user.wishes || {};
+  const lines = ["✦ Мое желание и цели", ""];
+  lines.push("Квантовое желание: " + (w.quantum ? "«" + w.quantum + "»" : "откроется на шаге «Небо желаний»"));
+  lines.push("");
+  if (w.goals && w.goals.length) {
+    lines.push("Три цели ближайшего пути:");
+    w.goals.forEach((g, i) => lines.push((i + 1) + ". " + g));
+  } else {
+    lines.push("Цели пока не выбраны — они появятся на шаге «Небо желаний».");
+  }
+  return api.sendMessage(chatId, lines.join("\n"), { reply_markup: MAIN_MENU });
+}
+
+async function showProgressMenu(api, chatId, user) {
+  const s1Done = Math.min(user.completedSteps.length, STAGE1_STEPS.length);
+  const s2 = user.stage2;
+  const branch = CONTENT.stage2.branches.find((b) => b.id === s2.branchId);
+  const lines = [
+    "✦ Твой личный прогресс",
+    "",
+    "Этап 1 (Путь современного Алхимика): " + s1Done + " из " + STAGE1_STEPS.length + " шагов",
+    "Записей в таблице результатов: " + Object.keys(user.results || {}).length,
+    ""
+  ];
+  if (s2.active) {
+    lines.push("Этап 2 (12 недель Алхимика): активен");
+    lines.push("• Ветка: " + (branch ? branch.name : "выбирается"));
+    lines.push("• Цикл: " + s2.cycle + " из 3 · Неделя: " + s2.week + " из 4");
+    lines.push("• Засчитано шагов: " + s2.totalStepsDone);
+    lines.push("• Благодарностей: " + s2.gratitudes.length + " · Итогов недели: " + s2.weeklyCheckins.length);
+  } else {
+    lines.push("Этап 2 (12 недель Алхимика): откроется после прохождения Этапа 1.");
+  }
+  return api.sendMessage(chatId, lines.join("\n"), { reply_markup: MAIN_MENU });
+}
+
+// ---------- MAIN UPDATE HANDLER ----------
+
+export async function handleUpdate(update, api, store) {
+  if (update.poll_answer) {
+    const pa = update.poll_answer;
+    const pollId = pa.poll_id;
+    const userId = pa.user && pa.user.id;
+    const optionIds = pa.option_ids;
+    if (!userId || !Array.isArray(optionIds) || optionIds.length === 0) return;
+    const user = await store.get(userId);
+    const ap = user.activePoll;
+    if (!ap || ap.pollId !== pollId) return;
+    const g = user.gender || "f";
+    try {
+      const oldMsgId = ap.msgId;
+      user.activePoll = null;
+      if (oldMsgId && typeof api.deleteMessage === "function") {
+        await api.deleteMessage(userId, oldMsgId);
+      }
+      const chosen = optionIds[0];
+      const t = user.activeTest;
+      if (ap.testId === "strategy" && t && t.id === "strategy" && t.idx === ap.idx) {
+        const code = ap.codes && ap.codes[chosen];
+        if (code) {
+          t.answers.push(code);
+          t.idx += 1;
+          await renderStrategyQuestion(api, userId, user, null);
+        }
+      } else if (ap.testId === "childhood" && t && t.id === "childhood" && t.idx === ap.idx) {
+        const code = ap.codes && ap.codes[chosen];
+        if (code) {
+          t.answers.push(code);
+          t.idx += 1;
+          await renderChildhoodQuestion(api, userId, user, null);
+        }
+      } else if (ap.testId === "wheel_real" && t && t.id === "wheel_real" && t.phase === "q" && t.sIdx === ap.sIdx && t.qIdx === ap.qIdx) {
+        const sc = ap.scores && ap.scores[chosen];
+        if (sc !== undefined) {
+          t.curRatings.push(Number(sc));
+          t.qIdx += 1;
+          if (t.qIdx >= CONTENT.wheel.spheres[t.sIdx].questions.length) {
+            t.phase = "improve";
+          }
+          await renderWheelReality(api, userId, user, null);
+        }
+      } else if (ap.testId === "dialog" && t && t.id === "dialog" && t.idx === ap.idx) {
+        const opt = CONTENT.dialog.turns[t.idx] && CONTENT.dialog.turns[t.idx].options[chosen];
+        if (opt) {
+          t.answers.push(opt.state);
+          (t.picks = t.picks || []).push(chosen);
+          t.idx += 1;
+          await editOrSend(api, userId, null, genderize(opt.outcome, g), ikb([[btn("Дальше →", "dl:next")]]));
+        }
+      } else if (ap.testId === "bg16" && t && t.id === "bg16") {
+        if (ap.phase === "q" && t.phase === "q" && t.idx === ap.idx) {
+          const code = ap.codes && ap.codes[chosen];
+          if (code) {
+            t.answers.push(code);
+            t.idx += 1;
+            await renderBg16(api, userId, user, null);
+          }
+        } else if (ap.phase === "echo" && t.phase === "echo" && t.idx === ap.idx) {
+          const val = CONTENT.bg16.echoOpts[chosen];
+          if (val !== undefined) {
+            t.echo[ap.code] = val;
+            t.idx += 1;
+            await renderBg16(api, userId, user, null);
+          }
+        } else if (ap.phase === "style" && t.phase === "style" && t.idx === ap.idx) {
+          const code = ap.codes && ap.codes[chosen];
+          if (code) {
+            t.style[ap.sqId] = code;
+            t.idx += 1;
+            await renderBg16(api, userId, user, null);
+          }
+        } else if (ap.phase === "deep" && t.phase === "deep" && t.idx === ap.idx) {
+          const code = ap.codes && ap.codes[chosen];
+          if (code) {
+            t.deep.push(code);
+            t.idx += 1;
+            await renderBg16(api, userId, user, null);
+          }
+        }
+      } else if (ap.testId === "values" && t && t.id === "values") {
+        if (ap.phase === "domains" && t.phase === "domains" && t.dIdx === ap.dIdx) {
+          const choice = ap.keys && ap.keys[chosen];
+          if (choice) {
+            const d = CONTENT.values.domains[t.dIdx];
+            const tag = choice === "a" ? (d.va || d.n) : choice === "b" ? (d.vb || d.n) : (d.vc || d.n);
+            t.tags.push(tag);
+            t.dIdx += 1;
+            await renderValuesStep(api, userId, user, null);
+          }
+        } else if (ap.phase === "evidence" && t.phase === "evidence" && t.eIdx === ap.eIdx) {
+          const code = ap.codes && ap.codes[chosen];
+          if (code) {
+            t.evidence[CONTENT.values.evidence[t.eIdx].id] = code;
+            t.eIdx += 1;
+            await renderValuesStep(api, userId, user, null);
+          }
+        }
+      } else if (ap.testId === "card") {
+        const step = STAGE1_STEPS[user.stepIndex];
+        if (!user.stage2.active && step && step.id === "cards" && chosen >= 0 && chosen < CONTENT.intro.cards.length) {
+          await applyCardChoice(api, userId, user, chosen, g);
+        }
+      } else if (ap.testId === "benefit" && t && t.id === "benefit" && t.phase === "questions" && t.qIdx === ap.qIdx) {
+        const ans = ap.sides && ap.sides[chosen];
+        if (ans) {
+          const curQ = t.qQueue[t.qIdx];
+          t.answers.push(ans);
+          if (curQ.br) {
+            const f = ans === "a" ? curQ.br.fa : curQ.br.fb;
+            if (f) t.qQueue.splice(t.qIdx + 1, 0, { id: curQ.id + "_2", q: f.q, a: f.a, b: f.b });
+          }
+          t.qIdx += 1;
+          await renderBenefitStep(api, userId, user, null);
+        }
+      }
+      await store.save(userId, user);
+    } catch (err) {
+      console.error("poll_answer error:", err);
+    }
+    return;
+  }
+
+  const isCallback = Boolean(update.callback_query);
+  const from = isCallback ? update.callback_query.from : update.message && update.message.from;
+  const chat = isCallback ? update.callback_query.message && update.callback_query.message.chat : update.message && update.message.chat;
+  if (!from || !chat) return;
+
+  const userId = from.id;
+  const chatId = chat.id;
+  const user = await store.get(userId);
+  const g = user.gender || "f";
+
+  try {
+    if (isCallback) {
+      const cq = update.callback_query;
+      const data = cq.data || "";
+      const msgId = cq.message ? cq.message.message_id : null;
+      await api.answerCallbackQuery(cq.id);
+
+      // Книга
+      if (data === "book:noop") {
+        return;
+      } else if (data === "book:toc" || data.startsWith("book:toc:")) {
+        const tp = data.startsWith("book:toc:") ? parseInt(data.slice(9), 10) || 0 : 0;
+        await showBookToc(api, chatId, msgId, tp);
+        return;
+      } else if (data.startsWith("book:ch:")) {
+        const parts = data.split(":");
+        await showBookPage(api, chatId, msgId, parseInt(parts[2], 10) || 0, parseInt(parts[3], 10) || 0);
+        return;
+      } else if (data === "book:pdf") {
+        await sendBookPdf(api, chatId);
+        return;
+      } else if (data === "book:return") {
+        await returnFromBook(api, chatId, user);
+        await store.save(userId, user);
+        return;
+      }
+
+      // Step transitions
+      if (data === "st:go_init") {
+        markStepDone(user, "welcome");
+        await showCurrentStep(api, chatId, user, null);
+      } else if (data === "st:done_elder") {
+        markStepDone(user, "elder");
+        await showCurrentStep(api, chatId, user, null);
+      } else if (data === "st:done_hero") {
+        markStepDone(user, "hero");
+        await showCurrentStep(api, chatId, user, null);
+      } else if (data === "st:done_breath") {
+        markStepDone(user, "breath");
+        await showCurrentStep(api, chatId, user, null);
+      } else if (data === "st:done_cutscene") {
+        markStepDone(user, "cutscene");
+        await showCurrentStep(api, chatId, user, null);
+      } else if (data === "st:done_pa") {
+        markStepDone(user, "point_a_summary");
+        await showCurrentStep(api, chatId, user, null);
+      } else if (data === "st:done_pbi") {
+        markStepDone(user, "point_b_intro");
+        await showCurrentStep(api, chatId, user, null);
+      } else if (data === "st:next" || data === "st:done_cards") {
+        await showCurrentStep(api, chatId, user, null);
+      }
+
+      // Исправить дату рождения на карточке «Персонаж создан»
+      else if (data === "init:fix_birth") {
+        user.awaitingInput = { type: "init_birth_fix" };
+        await api.sendMessage(chatId, BIRTH_FIX_PROMPT);
+      }
+
+      // Gender selection during initiation
+      else if (data === "init:g:m" || data === "init:g:f") {
+        user.gender = data.endsWith(":m") ? "m" : "f";
+        user.awaitingInput = null;
+        markStepDone(user, "init");
+        await editOrSend(api, chatId, msgId, "✦ Персонаж создан: " + user.name + " (" + user.birth + ")", ikb(characterCreatedRows()));
+      }
+
+      // Открыть пять дорог после заставки Старца
+      else if (data === "card:open") {
+        await clearActivePoll(api, chatId, user);
+        const cardsIdx = STAGE1_STEPS.findIndex((st) => st.id === "cards");
+        if (cardsIdx >= 0) user.stepIndex = cardsIdx;
+        await sendCardsDeck(api, chatId, user, g);
+      }
+
+      // Вернуться к пяти дорогам и выбрать другую
+      else if (data === "card:back") {
+        await clearActivePoll(api, chatId, user);
+        const cardsIdx = STAGE1_STEPS.findIndex((st) => st.id === "cards");
+        if (cardsIdx >= 0) user.stepIndex = cardsIdx;
+        await sendCardsDeck(api, chatId, user, g);
+      }
+
+      // Card selection
+      else if (data === "card:noop") {
+        // просто гасим индикатор кнопки
+      }
+
+      else if (data.startsWith("card:slide:")) {
+        const n = CONTENT.intro.cards.length;
+        const idx = ((Number(data.split(":")[2]) || 0) % n + n) % n;
+        const v = cardSlideView(idx, g);
+        await editCardMedia(api, chatId, msgId, v.file, v.caption, v.kb);
+      }
+
+      else if (data.startsWith("card:pick:")) {
+        await clearActivePoll(api, chatId, user);
+        const cards = CONTENT.intro.cards;
+        let idx = Number(data.split(":")[2]);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= cards.length) idx = 0;
+        const byFate = cards[idx].k === "f";
+        const shownIdx = idx;
+        if (byFate) idx = Math.floor(Math.random() * 4);
+        const c = cards[idx];
+        user.card = c.k;
+        saveResult(user, "cards", {
+          point: "Точка 0",
+          title: "Выбор карты",
+          lead: c.n,
+          strong: genderize(c.p, g),
+          attention: genderize(c.m, g),
+          full: c.n + "\n\nДар: " + genderize(c.p, g) + "\n\nТрудность: " + genderize(c.m, g)
+        });
+        markStepDone(user, "cards");
+        const caption = noYo((byFate ? "🎲 Судьба выбрала дорогу\n" : "") + CARD_ICON[c.k] + " Твоя карта: «" + c.n + "»\n\nДар: " + genderize(c.p, g) + "\n\nТрудность: " + genderize(c.m, g) + "\n\nТвой путь определен. Первая отметка появилась в Дневнике.\nВпереди — новые открытия.");
+        const kb = ikb([[btn("Дальше по пути →", "st:done_cards")], [btn("← Посмотреть другие тропы", "card:slide:" + shownIdx)]]);
+        await editCardMedia(api, chatId, msgId, mediaPath(c.img), caption, kb);
+      }
+
+      else if (data.startsWith("card:")) {
+        // Старые кнопки выбора дороги (если остались в чате) работают так же, как ответ в опросе
+        await clearActivePoll(api, chatId, user);
+        const idx = Number(data.split(":")[1]);
+        await applyCardChoice(api, chatId, user, Number.isInteger(idx) ? idx : 0, g);
+      }
+
+      // Strategy stage intros & Elder result reveal
+      else if (data === "str:start" || data.startsWith("str:stage:")) {
+        const step = STAGE1_STEPS[user.stepIndex];
+        if (!user.stage2.active && step && step.id === "strategy") {
+          if (!user.activeTest || user.activeTest.id !== "strategy") {
+            user.activeTest = { id: "strategy", idx: 0, answers: [], started: true, shownStages: { fog: true }, elderShown: false };
+          }
+          user.activeTest.started = true;
+          user.activeTest.shownStages = user.activeTest.shownStages || {};
+          if (data.startsWith("str:stage:")) user.activeTest.shownStages[data.split(":")[2]] = true;
+          else user.activeTest.shownStages.fog = true;
+          await renderStrategyQuestion(api, chatId, user, null);
+        }
+      } else if (data === "str:result") {
+        const step = STAGE1_STEPS[user.stepIndex];
+        if (!user.stage2.active && step && step.id === "strategy" && user.activeTest && user.activeTest.id === "strategy") {
+          user.activeTest.elderShown = true;
+          await renderStrategyQuestion(api, chatId, user, null);
+        }
+      }
+      // Strategy answers
+      else if (data.startsWith("str:")) {
+        const [, idxStr, code] = data.split(":");
+        if (user.activeTest && user.activeTest.id === "strategy" && Number(idxStr) === user.activeTest.idx) {
+          user.activeTest.answers.push(code);
+          user.activeTest.idx += 1;
+          await renderStrategyQuestion(api, chatId, user, msgId);
+        }
+      }
+
+      // Childhood stories
+      else if (data === "km:start") {
+        if (!user.activeTest || user.activeTest.id !== "childhood") user.activeTest = { id: "childhood", idx: 0, answers: [] };
+        await renderChildhoodQuestion(api, chatId, user, msgId);
+      } else if (data.startsWith("km:")) {
+        const [, idxStr, code] = data.split(":");
+        if (user.activeTest && user.activeTest.id === "childhood" && Number(idxStr) === user.activeTest.idx) {
+          user.activeTest.answers.push(code);
+          user.activeTest.idx += 1;
+          await renderChildhoodQuestion(api, chatId, user, msgId);
+        }
+      }
+
+      // Wheel init
+      else if (data === "wi:start") {
+        if (!user.activeTest || user.activeTest.id !== "wheel_init") user.activeTest = { id: "wheel_init", idx: 0, scores: [] };
+        await renderWheelInit(api, chatId, user, msgId);
+      } else if (data.startsWith("wi:")) {
+        const [, idxStr, scoreStr] = data.split(":");
+        if (user.activeTest && user.activeTest.id === "wheel_init" && Number(idxStr) === user.activeTest.idx) {
+          user.activeTest.scores.push(Number(scoreStr));
+          user.activeTest.idx += 1;
+          await renderWheelInit(api, chatId, user, msgId);
+        }
+      }
+
+      // Wheel reality
+      else if (data === "wr:start") {
+        if (!user.activeTest || user.activeTest.id !== "wheel_real") user.activeTest = { id: "wheel_real", sIdx: 0, qIdx: 0, phase: "q", curRatings: [], spheres: [] };
+        await renderWheelReality(api, chatId, user, msgId);
+      } else if (data.startsWith("wr:q:")) {
+        const [, , sStr, qStr, scStr] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "wheel_real" && Number(sStr) === t.sIdx && Number(qStr) === t.qIdx) {
+          t.curRatings.push(Number(scStr));
+          t.qIdx += 1;
+          if (t.qIdx >= CONTENT.wheel.spheres[t.sIdx].questions.length) {
+            t.phase = "improve";
+          }
+          await renderWheelReality(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("wr:imp:")) {
+        const ans = data.split(":")[2];
+        const t = user.activeTest;
+        if (t && t.id === "wheel_real" && t.phase === "improve") {
+          const sp = CONTENT.wheel.spheres[t.sIdx];
+          const avg = Math.round((t.curRatings.reduce((a, b) => a + b, 0) / t.curRatings.length) * 10) / 10;
+          if (ans === "yes") {
+            t.curAvg = avg;
+            t.phase = "term";
+          } else {
+            t.spheres.push({ id: sp.id, name: sp.name, avg, improve: false, term: null });
+            t.sIdx += 1;
+            t.qIdx = 0;
+            t.curRatings = [];
+            t.phase = "q";
+          }
+          await renderWheelReality(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("wr:term:")) {
+        const term = data.split(":")[2];
+        const t = user.activeTest;
+        if (t && t.id === "wheel_real" && t.phase === "term") {
+          const sp = CONTENT.wheel.spheres[t.sIdx];
+          t.spheres.push({ id: sp.id, name: sp.name, avg: t.curAvg, improve: true, term });
+          t.sIdx += 1;
+          t.qIdx = 0;
+          t.curRatings = [];
+          t.phase = "q";
+          await renderWheelReality(api, chatId, user, msgId);
+        }
+      }
+
+      // Dialog
+      else if (data === "dl:start") {
+        await renderDialogTurn(api, chatId, user, msgId);
+      } else if (data.startsWith("dl:a:")) {
+        const [, , idxStr, optStr] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "dialog" && Number(idxStr) === t.idx) {
+          const opt = CONTENT.dialog.turns[t.idx].options[Number(optStr)];
+          t.answers.push(opt.state);
+          (t.picks = t.picks || []).push(Number(optStr));
+          t.idx += 1;
+          await editOrSend(api, chatId, msgId, genderize(opt.outcome, g), ikb([[btn("Дальше →", "dl:next")]]));
+        }
+      } else if (data === "dl:next") {
+        await renderDialogTurn(api, chatId, user, msgId);
+      }
+
+      // BG16
+      else if (data === "bg:start") {
+        await renderBg16(api, chatId, user, msgId);
+      } else if (data.startsWith("bg:q:")) {
+        const [, , idxStr, code] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "bg16" && t.phase === "q" && Number(idxStr) === t.idx) {
+          t.answers.push(code);
+          t.idx += 1;
+          await renderBg16(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("bg:ec:")) {
+        const [, , code, optIdx] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "bg16" && t.phase === "echo") {
+          t.echo[code] = CONTENT.bg16.echoOpts[Number(optIdx)];
+          t.idx += 1;
+          await renderBg16(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("bg:st:")) {
+        const [, , sid, code] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "bg16" && t.phase === "style") {
+          t.style[sid] = code;
+          t.idx += 1;
+          await renderBg16(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("bg:dp:")) {
+        const [, , idxStr, code] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "bg16" && t.phase === "deep" && Number(idxStr) === t.idx) {
+          t.deep.push(code);
+          t.idx += 1;
+          await renderBg16(api, chatId, user, msgId);
+        }
+      }
+
+      // Betray (24 binary Qs)
+      else if (data === "bt:start") {
+        await renderBetrayQuestion(api, chatId, user, msgId);
+      } else if (data.startsWith("bt:")) {
+        const [, idxStr, side] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "betray" && Number(idxStr) === t.idx) {
+          t.answers.push(side);
+          t.idx += 1;
+          await renderBetrayQuestion(api, chatId, user, msgId);
+        }
+      }
+
+      // Values
+      else if (data === "vl:start") {
+        const step = STAGE1_STEPS[user.stepIndex];
+        if (!user.stage2.active && step && step.id === "values") {
+          if (!user.activeTest || user.activeTest.id !== "values") user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", dIdx: 0, tags: [], eIdx: 0, evidence: {} };
+          user.activeTest.started = true;
+          await renderValuesStep(api, chatId, user, null);
+        }
+      } else if (data.startsWith("vl:sp:")) {
+        const t = user.activeTest;
+        if (t && t.id === "values") {
+          t.sphereIdx = Number(data.split(":")[2]);
+          t.phase = "goal";
+          await renderValuesStep(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("vl:gl:")) {
+        const t = user.activeTest;
+        if (t && t.id === "values") {
+          const goals = CONTENT.values.goals[t.sphereIdx] || CONTENT.values.goals[0] || ["Цель"];
+          t.goal = goals[Number(data.split(":")[2])] || goals[0];
+          t.phase = "domains";
+          t.dIdx = 0;
+          await renderValuesStep(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("vl:dm:")) {
+        const [, , dStr, choice] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "values" && t.phase === "domains" && Number(dStr) === t.dIdx) {
+          const d = CONTENT.values.domains[t.dIdx];
+          const tag = choice === "a" ? (d.va || d.n) : choice === "b" ? (d.vb || d.n) : (d.vc || d.n);
+          t.tags.push(tag);
+          t.dIdx += 1;
+          await renderValuesStep(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("vl:ev:")) {
+        const [, , eStr, code] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "values" && t.phase === "evidence" && Number(eStr) === t.eIdx) {
+          t.evidence[CONTENT.values.evidence[t.eIdx].id] = code;
+          t.eIdx += 1;
+          await renderValuesStep(api, chatId, user, msgId);
+        }
+      }
+
+      // Secondary Benefits
+      else if (data === "bf:start") {
+        const step = STAGE1_STEPS[user.stepIndex];
+        if (!user.stage2.active && step && step.id === "benefit") {
+          if (!user.activeTest || user.activeTest.id !== "benefit") user.activeTest = { id: "benefit", phase: "sphere", sphereIdx: 0, goal: "", needs: [], primary: [], qQueue: [], qIdx: 0, answers: [] };
+          user.activeTest.started = true;
+          await renderBenefitStep(api, chatId, user, null);
+        }
+      } else if (data.startsWith("bf:sp:")) {
+        const t = user.activeTest;
+        if (t && t.id === "benefit") {
+          t.sphereIdx = Number(data.split(":")[2]);
+          t.phase = "goal";
+          await renderBenefitStep(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("bf:gl:")) {
+        const t = user.activeTest;
+        if (t && t.id === "benefit") {
+          const sp = CONTENT.benefit.spheres[t.sphereIdx] || CONTENT.benefit.spheres[0];
+          t.goal = sp.goals[Number(data.split(":")[2])] || sp.goals[0];
+          t.phase = "primary";
+          await renderBenefitStep(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("bf:nd:")) {
+        const nid = data.split(":")[2];
+        const t = user.activeTest;
+        if (t && t.id === "benefit" && t.phase === "primary") {
+          if (t.primary.includes(nid)) t.primary = t.primary.filter((x) => x !== nid);
+          else if (t.primary.length < 3) t.primary.push(nid);
+          await renderBenefitStep(api, chatId, user, msgId);
+        }
+      } else if (data === "bf:nd_go") {
+        const t = user.activeTest;
+        if (t && t.id === "benefit" && t.primary.length >= 1) {
+          const qQueue = [];
+          for (const nid of t.primary) {
+            const br = CONTENT.benefit.branches[nid];
+            if (br) qQueue.push({ id: "need_" + nid + "_1", q: br.q, a: br.a, b: br.b, br });
+          }
+          for (const cqItem of CONTENT.benefit.crossQuestions) qQueue.push(cqItem);
+          t.qQueue = qQueue;
+          t.qIdx = 0;
+          t.phase = "questions";
+          await renderBenefitStep(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("bf:qa:")) {
+        const [, , qStr, ans] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "benefit" && t.phase === "questions" && Number(qStr) === t.qIdx) {
+          const curQ = t.qQueue[t.qIdx];
+          t.answers.push(ans);
+          // Insert follow-up branch question if this was a need_X_1 question
+          if (curQ.br) {
+            const f = ans === "a" ? curQ.br.fa : curQ.br.fb;
+            if (f) t.qQueue.splice(t.qIdx + 1, 0, { id: curQ.id + "_2", q: f.q, a: f.a, b: f.b });
+          }
+          t.qIdx += 1;
+          await renderBenefitStep(api, chatId, user, msgId);
+        }
+      }
+
+      // Wish sky
+      else if (data.startsWith("ws:ch:")) {
+        const t = user.activeTest;
+        if (t && t.id === "wish" && t.chips) {
+          const item = t.chips[Number(data.split(":")[2])];
+          if (item) {
+            if (t.selected.includes(item.text)) t.selected = t.selected.filter((x) => x !== item.text);
+            else if (t.selected.length < 3) t.selected.push(item.text);
+            await renderWishGoals(api, chatId, user, msgId);
+          }
+        }
+      } else if (data === "ws:custom") {
+        user.awaitingInput = { type: "wish_custom_goal" };
+        await api.sendMessage(chatId, "Напиши свою цель на ближайший месяц одним сообщением:");
+      } else if (data === "ws:to_quantum") {
+        const t = user.activeTest;
+        if (t && t.id === "wish" && t.selected.length >= 1) {
+          user.wishes.goals = t.selected.slice(0, 3);
+          user.awaitingInput = { type: "wish_quantum" };
+          await editOrSend(api, chatId, msgId, "✦ Цели на месяц зажжены:\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n") + "\n\n" + genderize(CONTENT.wish.quantumPrompt, g), null);
+        }
+      }
+
+      // After sky
+      else if (data === "as:next") {
+        if (user.activeTest && user.activeTest.id === "after_sky") {
+          user.activeTest.idx += 1;
+          await renderAfterSky(api, chatId, user, msgId);
+        }
+      } else if (data === "as:done") {
+        markStepDone(user, "after_sky");
+        user.activeTest = null;
+        await showCurrentStep(api, chatId, user, msgId);
+      }
+
+      // Table full details
+      else if (data === "tbl:locked") {
+        await api.sendMessage(chatId, "Персональный разбор откроется автоматически, как только ты пройдешь все обязательные исследования Точки 0 и Точки А.");
+      } else if (data === "tbl:synth") {
+        await editOrSend(api, chatId, msgId, buildPersonalSynthesis(user), ikb([[btn("← Назад к таблице", "tbl:back")]]));
+      } else if (data === "tbl:back") {
+        await showResultsTable(api, chatId, user, msgId);
+      } else if (data.startsWith("pass:")) {
+        await handlePassportCallback(api, chatId, user, msgId, data);
+        await store.save(userId, user);
+      } else if (data === "tbl:hero" && user.birth) {
+        await sendPassportPdf(api, chatId, user, true);
+      } else if (data.startsWith("tbl:")) {
+        const id = data.slice(4);
+        const item = user.results[id];
+        if (item) {
+          const txt = "✦ " + item.title + " (" + item.point + ")\n\n" + item.full;
+          const parts = splitLongText(txt);
+          if (parts.length === 1) {
+            await editOrSend(api, chatId, msgId, parts[0], ikb([[btn("← Назад к таблице", "tbl:back")]]));
+          } else {
+            await editOrSend(api, chatId, msgId, parts[0]);
+            for (let i = 1; i < parts.length; i++) {
+              await api.sendMessage(chatId, parts[i], i === parts.length - 1 ? { reply_markup: ikb([[btn("← Назад к таблице", "tbl:back")]]) } : {});
+            }
+          }
+        }
+      }
+
+      // Stage 2 callbacks
+      else if (data === "s2:intro") {
+        markStepDone(user, "stage1_done");
+        user.stage2.active = true;
+        await showStage2BranchPick(api, chatId, user, msgId);
+      } else if (data === "s2:change_branch") {
+        await showStage2BranchPick(api, chatId, user, msgId);
+      } else if (data.startsWith("s2:br:")) {
+        const brId = data.split(":")[2];
+        user.stage2.active = true;
+        user.stage2.branchId = brId;
+        await showStage2Current(api, chatId, user, msgId);
+      } else if (data.startsWith("s2:pick:")) {
+        const lvl = data.split(":")[2];
+        const lvlLabel = lvl === "min" ? "Минимум" : lvl === "calm" ? "Спокойно" : "Смело";
+        const branch = CONTENT.stage2.branches.find((b) => b.id === user.stage2.branchId) || CONTENT.stage2.branches[0];
+        const weekObj = branch.weeks[(user.stage2.week - 1) % branch.weeks.length];
+        const dayObj = weekObj.days[user.stage2.dayIndex];
+        const taskText = genderize(dayObj[lvl], g);
+        const txt = "✦ Выбрано: " + lvlLabel + "\n«" + dayObj.title + "»\n\n" + taskText + "\n\nКак сделаешь — нажми «Сделано» (зачет одинаковый для любого уровня).";
+        await editOrSend(api, chatId, msgId, txt, ikb([[btn("✓ Сделано!", "s2:done:" + lvl)], [btn("← Выбрать другой уровень", "s2:next_day")]]));
+      } else if (data.startsWith("s2:done:")) {
+        const lvl = data.split(":")[2];
+        const s2 = user.stage2;
+        const branch = CONTENT.stage2.branches.find((b) => b.id === s2.branchId) || CONTENT.stage2.branches[0];
+        const weekObj = branch.weeks[(s2.week - 1) % branch.weeks.length];
+        const dayObj = weekObj.days[s2.dayIndex];
+        s2.completedDays.push({ cycle: s2.cycle, week: s2.week, dayIndex: s2.dayIndex, level: lvl, title: dayObj.title, at: Date.now() });
+        s2.totalStepsDone += 1;
+        s2.dayIndex += 1;
+
+        const fb = CONTENT.stage2.doneFeedback[(s2.totalStepsDone - 1) % CONTENT.stage2.doneFeedback.length];
+        let txt = "✓ Засчитано! " + genderize(fb, g) + "\nВсего шагов в 12 неделях: " + s2.totalStepsDone;
+
+        // Every 3rd step -> Quantum wish impulse!
+        if (s2.totalStepsDone % 3 === 0) {
+          const impRaw = CONTENT.stage2.quantumImpulses[s2.impulseIdx % CONTENT.stage2.quantumImpulses.length];
+          s2.impulseIdx += 1;
+          const wishText = user.wishes.quantum || "твое главное желание";
+          txt += "\n\n" + genderize(impRaw.replace("{WISH}", wishText), g);
+        }
+        await editOrSend(api, chatId, msgId, txt, ikb([[btn("Следующий шаг →", "s2:next_day")]]));
+      } else if (data === "s2:skip") {
+        const s2 = user.stage2;
+        const fb = CONTENT.stage2.skipFeedback[s2.dayIndex % CONTENT.stage2.skipFeedback.length];
+        s2.dayIndex += 1;
+        await editOrSend(api, chatId, msgId, genderize(fb, g), ikb([[btn("К следующему дню →", "s2:next_day")]]));
+      } else if (data === "s2:wk_sat") {
+        user.awaitingInput = null;
+        user.stage2.dayIndex = 6;
+        await showStage2Current(api, chatId, user, msgId);
+      } else if (data === "s2:wk_sun") {
+        user.awaitingInput = null;
+        const s2 = user.stage2;
+        s2.weeklyCheckins.push({ cycle: s2.cycle, week: s2.week, text: "Чек-ин завершен", at: Date.now() });
+        if (s2.week >= 4) {
+          user.activeTest = { id: "retest", idx: 0, scores: [] };
+          await renderRetestWheel(api, chatId, user, msgId);
+        } else {
+          s2.week += 1;
+          s2.dayIndex = 0;
+          await showStage2Current(api, chatId, user, msgId);
+        }
+      } else if (data === "s2:next_day") {
+        await showStage2Current(api, chatId, user, msgId);
+      }
+
+      // Retest wheel (end of 4-week cycle)
+      else if (data.startsWith("rt:")) {
+        const [, idxStr, scStr] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "retest" && Number(idxStr) === t.idx) {
+          t.scores.push(Number(scStr));
+          t.idx += 1;
+          await renderRetestWheel(api, chatId, user, msgId);
+        }
+      }
+
+      await store.save(userId, user);
+      return;
+    }
+
+    // ---------- TEXT MESSAGES ----------
+    const msg = update.message;
+    const text = (msg && msg.text ? msg.text : "").trim();
+    if (!text) return;
+
+    // Commands & dropdown menu
+    if (text === "/compare" || text.startsWith("/compare ")) {
+      user.awaitingInput = null;
+      await api.sendMessage(
+        chatId,
+        "Вариант 1 — кружочек прямо в чате. Нажми на него, чтобы увеличить и услышать звук:"
+      );
+      if (typeof api.sendVideoNote === "function") {
+        await api.sendVideoNote(chatId, mediaPath("elder_circle.mp4"), { length: 480, duration: 10 });
+      }
+      const webAppBase = String(process.env.WEBAPP_BASE_URL || "").trim().replace(/\/+$/, "");
+      if (webAppBase) {
+        await api.sendMessage(
+          chatId,
+          "Вариант 2 — свой плеер внутри Telegram с золотым крестиком в верхнем углу, без повтора по кругу:",
+          {
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  {
+                    text: "✦ Открыть видео Старца в плеере",
+                    web_app: { url: webAppBase + "/player.html?v=elder_voice_ty" }
+                  }
+                ]
+              ]
+            }
+          }
+        );
+      } else {
+        await api.sendMessage(
+          chatId,
+          "Вариант 2 — свой плеер внутри Telegram сейчас не подключен (не задан WEBAPP_BASE_URL)."
+        );
+      }
+      await store.save(userId, user);
+      return;
+    }
+    if (text === "/start" || text.startsWith("/start ") || text === "Продолжить путь") {
+      user.awaitingInput = null;
+      await showCurrentStep(api, chatId, user, null);
+      await store.save(userId, user);
+      return;
+    }
+    if (text === "/reset") {
+      await clearActivePoll(api, chatId, user);
+      const fresh = typeof store.reset === "function" ? await store.reset(userId) : null;
+      const u = fresh || Object.assign(user, {
+        name: "",
+        birth: "",
+        gender: "f",
+        stepIndex: 0,
+        completedSteps: [],
+        results: {},
+        activeTest: null,
+        activePoll: null,
+        awaitingInput: null,
+        wishes: { goals: [], quantum: "" },
+        passportOpened: [],
+        stage2: { active: false, branch: null, cycle: 1, week: 1, day: 1, totalSteps: 0, weekSteps: 0, log: [], gratitudes: [], supportIdx: 0, nudgeIdx: 0, impulseIdx: 0 }
+      });
+      await store.save(userId, u);
+      await showCurrentStep(api, chatId, u, null);
+      await store.save(userId, u);
+      return;
+    }
+    if (text === "/back") {
+      await clearActivePoll(api, chatId, user);
+      user.awaitingInput = null;
+      if (user.stage2.active) {
+        if (user.stage2.day > 1) {
+          user.stage2.day -= 1;
+        } else if (user.stage2.week > 1) {
+          user.stage2.week -= 1;
+          user.stage2.day = 7;
+        } else {
+          user.stage2.active = false;
+          user.stepIndex = Math.max(0, STAGE1_STEPS.length - 1);
+        }
+      } else if (user.activeTest && typeof user.activeTest.idx === "number" && user.activeTest.idx > 0) {
+        user.activeTest.idx -= 1;
+        if (Array.isArray(user.activeTest.answers)) user.activeTest.answers.pop();
+        if (Array.isArray(user.activeTest.scores)) user.activeTest.scores.pop();
+      } else if (user.stepIndex > 0) {
+        user.stepIndex -= 1;
+        user.activeTest = null;
+      }
+      await showCurrentStep(api, chatId, user, null);
+      await store.save(userId, user);
+      return;
+    }
+    if (text === "/book" || text.startsWith("/book ") || text.startsWith("/book@") || text === "Книга") {
+      await showBookToc(api, chatId, null, 0);
+      await store.save(userId, user);
+      return;
+    }
+    if (text === "/results" || text === "Моя таблица результатов") {
+      await showResultsTable(api, chatId, user, null);
+      await store.save(userId, user);
+      return;
+    }
+    if (text === "/wishes" || text === "Мое желание и цели") {
+      await showWishesMenu(api, chatId, user);
+      await store.save(userId, user);
+      return;
+    }
+    if (text === "/progress" || text === "Прогресс") {
+      await showProgressMenu(api, chatId, user);
+      await store.save(userId, user);
+      return;
+    }
+    if (text === "/support" || text === "Поддержи") {
+      const card = CONTENT.stage2.supportCards[user.stage2.supportIdx % CONTENT.stage2.supportCards.length];
+      user.stage2.supportIdx += 1;
+      await api.sendMessage(chatId, "✦ Поддержка\n\n" + genderize(card, g), { reply_markup: MAIN_MENU });
+      await store.save(userId, user);
+      return;
+    }
+    if (text === "/nudge" || text === "Сдвинь меня") {
+      const card = CONTENT.stage2.nudgeCards[user.stage2.nudgeIdx % CONTENT.stage2.nudgeCards.length];
+      user.stage2.nudgeIdx += 1;
+      await api.sendMessage(chatId, "✦ Сдвиг\n\n" + genderize(card, g), { reply_markup: MAIN_MENU });
+      await store.save(userId, user);
+      return;
+    }
+
+    // Free-text input states
+    if (user.awaitingInput) {
+      const aw = user.awaitingInput;
+      if (aw.type === "init_name") {
+        user.name = noYo(text).slice(0, 60);
+        user.awaitingInput = { type: "init_birth" };
+        await api.sendMessage(chatId, "Приятно познакомиться, " + user.name + "!\nНапиши свою дату рождения — в любом удобном виде (например, 15.05.1990 или 15051990).\n\nТвои данные никуда не передаются: дата нужна только внутри игры для личного расчета.");
+      } else if (aw.type === "init_birth") {
+        const parsedBirth = parseBirthDate(text);
+        if (!parsedBirth) {
+          await api.sendMessage(chatId, "Такой даты нет — проверь число и месяц и напиши дату рождения еще раз (можно без точек, например 15051990):");
+        } else {
+          user.birth = parsedBirth.formatted;
+          user.awaitingInput = { type: "init_gender" };
+          await api.sendMessage(chatId, "И последний штрих инициации — выбери обращение (М или Ж):", {
+            reply_markup: ikb([[btn("М ♂", "init:g:m"), btn("Ж ♀", "init:g:f")]])
+          });
+        }
+      } else if (aw.type === "init_birth_fix") {
+        const parsedBirth = parseBirthDate(text);
+        if (!parsedBirth) {
+          await api.sendMessage(chatId, "Такой даты нет — проверь число и месяц и напиши дату рождения еще раз (можно без точек, например 15051990):");
+        } else {
+          user.birth = parsedBirth.formatted;
+          user.awaitingInput = null;
+          await api.sendMessage(chatId, "✦ Персонаж создан: " + user.name + " (" + user.birth + ")", {
+            reply_markup: ikb(characterCreatedRows())
+          });
+        }
+      } else if (aw.type === "wish_custom_goal") {
+        user.awaitingInput = null;
+        if (user.activeTest && user.activeTest.id === "wish" && user.activeTest.selected.length < 3) {
+          user.activeTest.selected.push(noYo(text).slice(0, 120));
+        }
+        await renderWishGoals(api, chatId, user, null);
+      } else if (aw.type === "wish_quantum") {
+        user.wishes.quantum = noYo(text).slice(0, 240);
+        user.awaitingInput = null;
+        user.activeTest = null;
+        saveResult(user, "wish", {
+          point: "Точка Б",
+          title: "Небо желаний",
+          lead: "Квантовое желание: «" + user.wishes.quantum + "»",
+          strong: "Цели на месяц: " + user.wishes.goals.join(" · "),
+          attention: "Эти 3 цели и квантовое желание переходят в твои 12 недель.",
+          full: "Квантовое желание: «" + user.wishes.quantum + "»\n\nЦели на месяц:\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n")
+        });
+        markStepDone(user, "wish");
+        await api.sendMessage(chatId,
+          "✦ Твое Небо желаний зажжено!\n\nГлавное, квантовое желание:\n«" + user.wishes.quantum + "»\n\nТри цели на месяц:\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n"),
+          { reply_markup: ikb([[btn("Открыть Твою карту пути →", "st:next")]]) }
+        );
+      } else if (aw.type === "s2_gratitude") {
+        user.stage2.gratitudes.push({ text: noYo(text).slice(0, 500), at: Date.now() });
+        user.awaitingInput = null;
+        user.stage2.dayIndex = 6;
+        await api.sendMessage(chatId, "✦ Благодарность сохранена. Переходим к мягкому итогу недели:");
+        await showStage2Current(api, chatId, user, null);
+      } else if (aw.type === "s2_checkin") {
+        const s2 = user.stage2;
+        s2.weeklyCheckins.push({ cycle: s2.cycle, week: s2.week, text: noYo(text).slice(0, 500), at: Date.now() });
+        user.awaitingInput = null;
+        if (s2.week >= 4) {
+          user.activeTest = { id: "retest", idx: 0, scores: [] };
+          await renderRetestWheel(api, chatId, user, null);
+        } else {
+          s2.week += 1;
+          s2.dayIndex = 0;
+          await api.sendMessage(chatId, "✦ Итог недели " + (s2.week - 1) + " сохранен! Открываем неделю " + s2.week + ".");
+          await showStage2Current(api, chatId, user, null);
+        }
+      }
+      await store.save(userId, user);
+      return;
+    }
+
+    // Fallback: guide user back to current step
+    await api.sendMessage(chatId, "Нажми «Продолжить путь» в меню внизу, чтобы вернуться на твой текущий шаг.", { reply_markup: MAIN_MENU });
+    await store.save(userId, user);
+  } catch (err) {
+    console.error("handleUpdate error:", err);
+    await api.sendMessage(chatId, "Произошла техническая пауза. Нажми «Продолжить путь», все твои ответы сохранены.", { reply_markup: MAIN_MENU });
+  }
+}

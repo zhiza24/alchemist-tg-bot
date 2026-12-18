@@ -1,0 +1,10 @@
+import fs from "node:fs";
+globalThis.window = globalThis;
+eval(fs.readFileSync("passport-data.js","utf8"));
+let src = fs.readFileSync("nature.js","utf8");
+src = src.replace("window.GNature={calc:calc,", "window.GNature={FAC:FAC,FACET_COPY:FACET_COPY,FACET_TURN:FACET_TURN,calc:calc,");
+eval(src);
+const noYo = (v) => JSON.parse(JSON.stringify(v).replace(/\u0451/g,"е").replace(/\u0401/g,"Е"));
+const out = noYo({ ...GPassportData, nature: { A: GNature.A, DT: GNature.DT, FAC: GNature.FAC, FACET_COPY: GNature.FACET_COPY, FACET_TURN: GNature.FACET_TURN }, femaleNames: ["Создательница","Хранительница","Садовница","Архитектор","Наставница","Дипломат","Путница","Укротительница","Искательница","Навигатор","Судья","Меняющая перспективу","Алхимик","Целительница","Испытательница","Разрушительница","Провидица","Сновидица","Светоносица","Пробужденная","Завершительница","Странница"] });
+fs.writeFileSync("../../content/passport_data.json", JSON.stringify(out, null, 1));
+console.log(Object.keys(out), out.nature.FAC, Object.keys(out.nature.FACET_COPY), Object.keys(out.nature.FACET_TURN));

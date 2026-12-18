@@ -1,0 +1,13 @@
+{
+  "name": "alchemist-tg-bot",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Путь современного Алхимика + 12 недель Алхимика (Telegram-бот)",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node tests/smoke.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
