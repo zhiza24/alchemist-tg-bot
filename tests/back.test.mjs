@@ -126,7 +126,7 @@ function mk(id) {
   const p = (o = 0) => handleUpdate({ poll_answer: { poll_id: api.lastPoll.pollId, user: { id }, option_ids: [o] } }, api, store);
   const u = () => store.get(id);
   const recent = (n = 4) => api.log.slice(-n).map((m) => m.kind + " " + m.text).join("\n");
-  const seen = (re, n = 1) => api.log.slice(-n).some((m) => re.test(m.text || ""));
+  const seen = (re, n = 3) => api.log.slice(-n).some((m) => re.test(m.text || ""));
   return { api, store, t, c, p, u, recent, seen, id };
 }
 async function toStrategy(x) {
@@ -226,6 +226,35 @@ const RES = /РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ/i;
   delete u.navHistory; delete u.navResult;
   await x.store.save(x.id, u);
   await x.c("st:next");
+}
+
+
+// 7. Ее случай 06:33: дыхание после итога детства записывалось как итог, и /back перепрыгивал экраны
+{
+  const x = mk(881007);
+  await toStrategy(x);
+  for (let i = 0; i < 10; i++) await x.p(i % 4);
+  await x.c("str:result");
+  await x.c("st:next");
+  await x.c("km:start");
+  for (let i = 0; i < 8; i++) await x.p(i % 3);
+  const RES_CH = /РЕЗУЛЬТАТ ТЕСТА · ИСТОРИИ ОДНОГО ДЕТСТВА/i;
+  assert.ok(x.seen(RES_CH), x.recent());
+  await x.c("st:next");
+  assert.ok(x.seen(/ПЕРЕВЕДИ ДЫХАНИЕ/i), x.recent());
+  await x.t("/back");
+  assert.ok(x.seen(RES_CH), "/back с дыхания возвращает итог детства: " + x.recent());
+  await x.c("st:next");
+  await x.c("st:done_breath");
+  assert.ok(x.seen(/ПРАВО ВЫБОРА/i), x.recent());
+  let n0 = x.api.log.length;
+  await x.t("/back");
+  assert.ok(x.seen(/ПЕРЕВЕДИ ДЫХАНИЕ/i), "/back с «Права выбора» возвращает дыхание: " + x.recent());
+  n0 = x.api.log.length;
+  await x.t("/back");
+  assert.ok(x.seen(RES_CH), "/back с дыхания возвращает итог детства: " + x.recent());
+  await x.t("/back");
+  assert.ok(x.seen(/Истории одного детства · 8 из 8/i), "/back с итога детства возвращает вопрос 8: " + x.recent());
 }
 
 for (const dir of ["../src", "../content", "."]) {

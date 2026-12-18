@@ -560,7 +560,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   const idxBefore = (await store3.get(U3)).stepIndex;
   await c3("book:return");
   assert.equal((await store3.get(U3)).stepIndex, idxBefore, "Возврат из книги не должен сбрасывать шаг игры");
-  const strip3 = (u) => JSON.stringify({ ...u, updatedAt: 0 });
+  const strip3 = (u) => JSON.stringify({ ...u, updatedAt: 0, screenMsgIds: undefined });
   assert.equal(strip3(await store3.get(U3)), strip3(JSON.parse(before)), "Книга не должна менять состояние игры");
   assert.ok(api3.log.slice(api3.log.indexOf(last3())).some((m) => m.text.includes("выбери обращение")), "Возврат должен показать текущий шаг инициации (выбор обращения), а не начинать ее заново");
   for (const entry of api3.log) assert.equal(/[\u0451\u0401]/.test(entry.text), false, "Буква е с точками в книге");

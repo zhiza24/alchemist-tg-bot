@@ -684,6 +684,8 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
     return showStage2Current(api, chatId, user, editMsgId);
   }
   user.navView = null;
+  // Показан старт шага, а не итог предыдущего теста: иначе следующий экран записывался как итог.
+  user.navResult = null;
   const step = STAGE1_STEPS[user.stepIndex];
   if (!step) {
     return showStage2BranchPick(api, chatId, user, editMsgId);
@@ -1796,7 +1798,61 @@ async function restoreNav(api, chatId, user, snap) {
   return showCurrentStep(api, chatId, user, null);
 }
 
+// Чистый чат как приложение: сообщения прошлого экрана удаляются при переходе на новый.
+const SCREEN_SENDS = ["sendMessage", "sendPhoto", "sendVideo", "sendPoll", "sendDocument", "sendAudio", "sendVideoNote", "sendMediaGroup"];
+function trackScreenApi(api, ids) {
+  const w = {};
+  for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(api)).concat(Object.keys(api))) {
+    if (typeof api[k] === "function") w[k] = api[k].bind(api);
+    else w[k] = api[k];
+  }
+  for (const m of SCREEN_SENDS) {
+    if (typeof api[m] !== "function") continue;
+    w[m] = async (...args) => {
+      const res = await api[m].apply(api, args);
+      for (const r of Array.isArray(res) ? res : [res]) if (r && r.message_id) ids.push(r.message_id);
+      return res;
+    };
+  }
+  return w;
+}
+function isInPlaceUpdate(update) {
+  const d = update.callback_query && update.callback_query.data;
+  return typeof d === "string" && (/^(res:slide:|res:noop|card:slide:|card:noop)/.test(d));
+}
+
 export async function handleUpdate(update, api, store) {
+  const from0 = update.callback_query ? update.callback_query.from : update.poll_answer ? update.poll_answer.user : update.message && update.message.from;
+  const newIds = [];
+  const inPlace = isInPlaceUpdate(update);
+  api = trackScreenApi(api, newIds);
+  try {
+    await handleUpdateInner(update, api, store);
+  } finally {
+    if (from0 && from0.id) {
+      try {
+        const u1 = await store.get(from0.id);
+        if (u1) {
+          const cur = Array.isArray(u1.screenMsgIds) ? u1.screenMsgIds : [];
+          if (inPlace || !newIds.length) {
+            // Правка на месте: экран тот же, новые сообщения (если есть) добавляются.
+            u1.screenMsgIds = inPlace ? cur.concat(newIds) : cur;
+          } else {
+            // Новый экран отправлен: убираем сообщения прошлого экрана.
+            const chatId = (update.callback_query && update.callback_query.message && update.callback_query.message.chat.id) || from0.id;
+            if (typeof api.deleteMessage === "function") {
+              for (const id of cur) if (!newIds.includes(id)) { try { await api.deleteMessage(chatId, id); } catch (e) {} }
+            }
+            u1.screenMsgIds = newIds;
+          }
+          await store.save(from0.id, u1);
+        }
+      } catch (e) {}
+    }
+  }
+}
+
+async function handleUpdateInner(update, api, store) {
   const isBack = !!(update.message && typeof update.message.text === "string" && /^\/back(@\w+)?$/.test(update.message.text.trim()));
   await handleUpdateCore(update, api, store);
   if (isBack) return;
@@ -2613,7 +2669,8 @@ async function handleUpdateCore(update, api, store) {
       // Убираем текущий экран и все его повторы, берем предыдущий отличающийся.
       while (h.length && navKey(h[h.length - 1]) === curKey) h.pop();
       if (h.length) {
-        const snap = h.pop();
+        // Предыдущий экран остается в истории, чтобы следующий /back тоже шел на шаг назад.
+        const snap = h[h.length - 1];
         user.navHistory = h;
         await restoreNav(api, chatId, user, snap);
         await store.save(userId, user);
