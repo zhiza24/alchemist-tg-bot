@@ -317,12 +317,8 @@ export function scoreDialog(answers, gender = "f") {
     lead,
     "",
     strongLine,
-    insight ? "
-" + insight : "",
-    notes.length ? "
-" + notes.join("
-
-") : "",
+    insight ? "\n" + insight : "",
+    notes.length ? "\n" + notes.join("\n\n") : "",
     "",
     "Этот результат показывает не тип личности, а то, какие привычные способы защищаться и справляться отозвались именно в этой сцене.",
     "Защитные реакции не враг. Они когда-то помогали. Сейчас полезно просто замечать, когда они включаются сами, и спрашивать себя: это еще нужно, или я могу выбрать иначе?"
@@ -337,8 +333,7 @@ export function scoreDialog(answers, gender = "f") {
     lead: genderize(lead, gender),
     strong: genderize(strongLine, gender),
     attention: genderize(insight || "Замечай моменты, когда привычная защита начинает выбирать вместо тебя.", gender),
-    full: genderize(fullLines.join("
-"), gender)
+    full: genderize(fullLines.join("\n"), gender)
   };
 }
 
