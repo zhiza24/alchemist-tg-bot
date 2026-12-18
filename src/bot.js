@@ -1900,56 +1900,6 @@ function isInPlaceUpdate(update) {
 }
 
 export async function handleUpdate(update, api, store) {
-  // Ранняя обработка /reset и /back — работают даже если остальное состояние сломано
-  if (update.message && typeof update.message.text === "string") {
-    const txt = update.message.text.trim();
-    const chatId = update.message.chat.id;
-    const userId = update.message.from && update.message.from.id;
-    if (userId && (txt === "/reset" || txt === "/reset@" + (update.message.chat.username || ""))) {
-      try {
-        const fresh = typeof store.reset === "function" ? await store.reset(userId) : null;
-        const u = fresh || { id: String(userId), stepIndex: 0, completedSteps: [], results: {}, activeTest: null, awaitingInput: null, stage2: { active: false } };
-        await store.save(userId, u);
-        await api.sendMessage(chatId, "Игра сброшена. Начинаем с начала.");
-        await showCurrentStep(api, chatId, u, null);
-      } catch (e) {
-        try { await api.sendMessage(chatId, "Сброс выполнен. Напиши /start"); } catch (e2) {}
-      }
-      return;
-    }
-    if (userId && (txt === "/back" || /^\/back@/.test(txt))) {
-      try {
-        const user = await store.get(userId);
-        if (user) {
-          await clearActivePoll(api, chatId, user);
-          user.awaitingInput = null;
-          const h = Array.isArray(user.navHistory) ? user.navHistory : [];
-          const curKey = navKey(navSnapshot(user));
-          while (h.length && navKey(h[h.length - 1]) === curKey) h.pop();
-          if (h.length) {
-            const snap = h[h.length - 1];
-            user.navHistory = h;
-            await restoreNav(api, chatId, user, snap);
-            await store.save(userId, user);
-            return;
-          }
-          if (user.stepIndex > 0) {
-            user.stepIndex -= 1;
-            user.activeTest = null;
-            user.navResult = null;
-            await showCurrentStep(api, chatId, user, null);
-            await store.save(userId, user);
-            return;
-          }
-          await api.sendMessage(chatId, "Ты в самом начале пути. Назад пока некуда.");
-        }
-      } catch (e) {
-        try { await api.sendMessage(chatId, "Не получилось шаг назад. Попробуй /reset"); } catch (e2) {}
-      }
-      return;
-    }
-  }
-
   const from0 = update.callback_query ? update.callback_query.from : update.poll_answer ? update.poll_answer.user : update.message && update.message.from;
   const newIds = [];
   const docIds = [];
