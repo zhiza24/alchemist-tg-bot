@@ -30,10 +30,10 @@ function characterCreatedRows() {
 // Подпись с текстом сцены, подсказкой и кнопкой идет прямо под видео.
 export const VIDEO_SWIPE_HINT = "После просмотра смахни видео вниз или нажми назад.";
 export const VIDEO_META = {
-  elder_voice_ty: { width: 720, height: 1280, duration: 35 },
+  elder_voice_ty: { width: 1080, height: 1080, duration: 35 },
   elder_strategy_m: { width: 1080, height: 1080, duration: 18 },
   elder_strategy_f: { width: 1080, height: 1080, duration: 19 },
-  pravo: { width: 720, height: 1080, duration: 74 }
+  pravo: { width: 1080, height: 1080, duration: 74 }
 };
 
 // Кружочки оставлены только для команды сравнения /compare.
@@ -689,7 +689,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
     case "welcome": {
       const w = CONTENT.intro.welcome;
       // Вступление: спокойная широкая обложка игры одним аккуратным экраном
-      return api.sendPhoto(chatId, mediaPath("start_bg.jpg"), w.title + "\n" + w.author + "\n\n" + w.text, {
+      return api.sendPhoto(chatId, mediaPath("start_bg.jpg"), "<b>" + escHtml(noYo(w.title).toUpperCase()) + "</b>\n" + escHtml(w.author) + "\n\n" + escHtml(w.text), {
         reply_markup: ikb([[btn("✦ " + w.btn, "st:go_init")]])
       });
     }
@@ -730,7 +730,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
     case "cards": {
       // Заставка про пять дорог (карта пути, без повтора Старца с ребенком) перед выбором карты
       const ci = CONTENT.intro.cardsIntro;
-      return sendSceneSplit(api, chatId, "photo", mediaPath("roads_intro.jpg"), ci.title, "<b>" + escHtml(ci.title) + "</b>\n\n" + escHtml(genderize(ci.text, g)), ikb([[btn(ci.btn + " →", "card:open")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("roads_intro.jpg"), ci.title, "<b>" + escHtml(ci.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(ci.text, g)), ikb([[btn(ci.btn + " →", "card:open")]]));
     }
 
     case "strategy": {
@@ -741,12 +741,12 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
 
     case "childhood": {
       user.activeTest = { id: "childhood", idx: 0, answers: [] };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("fire_camp.jpg"), CONTENT.childhood.title, "<b>" + escHtml(CONTENT.childhood.title) + "</b>\n\n" + escHtml(genderize(CONTENT.childhood.intro, g)), ikb([[btn("Начать →", "km:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("fire_camp.jpg"), CONTENT.childhood.title, "<b>" + escHtml(CONTENT.childhood.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.childhood.intro, g)), ikb([[btn("Начать →", "km:start")]]));
     }
 
     case "breath": {
       const b = CONTENT.intro.breath;
-      return sendSceneSplit(api, chatId, "photo", mediaPath("start_bg.jpg"), b.title, "<b>" + escHtml(b.title) + "</b>\n\n" + escHtml(genderize(b.text, g)), ikb([[btn("Далее →", "st:done_breath")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("start_bg.jpg"), b.title, "<b>" + escHtml(b.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(b.text, g)), ikb([[btn("Далее →", "st:done_breath")]]));
     }
 
     case "cutscene": {
@@ -758,13 +758,13 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
     case "wheel_init": {
       user.activeTest = { id: "wheel_init", idx: 0, scores: [] };
       const ai = CONTENT.intro.architectIntro;
-      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_architect3.jpg"), ai.title, "<b>" + escHtml(ai.title) + "</b>\n\n" + escHtml(genderize(ai.text, g)), ikb([[btn((ai.btn || "Колесо жизненного баланса") + " →", "wi:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_architect3.jpg"), ai.title, "<b>" + escHtml(ai.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(ai.text, g)), ikb([[btn((ai.btn || "Колесо жизненного баланса") + " →", "wi:start")]]));
     }
 
     case "wheel_real": {
       user.activeTest = { id: "wheel_real", sIdx: 0, qIdx: 0, phase: "q", curRatings: [], spheres: [] };
       const ar = CONTENT.intro.architectReality;
-      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_architect3.jpg"), ar.title, "<b>" + escHtml(ar.title) + "</b>\n\n" + escHtml(genderize(ar.text, g)), ikb([[btn((ar.btn || "Дальше") + " →", "wr:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_architect3.jpg"), ar.title, "<b>" + escHtml(ar.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(ar.text, g)), ikb([[btn((ar.btn || "Дальше") + " →", "wr:start")]]));
     }
 
     case "dialog": {
@@ -772,27 +772,27 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
       const de = CONTENT.intro.dialogElder;
       const intro = CONTENT.dialog.intro.map((p) => genderize(p, g)).join("\n\n");
       const cap = de.title + "\n\n" + genderize(de.text, g) + "\n\n" + intro;
-      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_fire.jpg"), de.title, "<b>" + escHtml(de.title) + "</b>\n\n" + escHtml(genderize(de.text, g) + "\n\n" + intro), ikb([[btn((de.btn || "Начать") + " →", "dl:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_fire.jpg"), de.title, "<b>" + escHtml(de.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(de.text, g) + "\n\n" + intro), ikb([[btn((de.btn || "Начать") + " →", "dl:start")]]));
     }
 
     case "bg16": {
       user.activeTest = { id: "bg16", phase: "q", idx: 0, answers: [], echo: {}, echoKeys: [], style: {}, deep: [] };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("mirror_hall.jpg"), "Точка А · " + CONTENT.bg16.title, "<b>Точка А · " + escHtml(CONTENT.bg16.title) + "</b>\n\n" + escHtml(genderize(CONTENT.bg16.intro, g)), ikb([[btn("Начать исследование →", "bg:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("mirror_hall.jpg"), "Точка А · " + CONTENT.bg16.title, "<b>" + escHtml(("Точка А · " + CONTENT.bg16.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.bg16.intro, g)), ikb([[btn("Начать исследование →", "bg:start")]]));
     }
 
     case "betray": {
       user.activeTest = { id: "betray", idx: 0, answers: [] };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("betray_intro.jpg"), "Точка А · " + CONTENT.betray.title, "<b>Точка А · " + escHtml(CONTENT.betray.title) + "</b>\n\n" + escHtml(genderize(CONTENT.betray.intro, g)), ikb([[btn("Начать →", "bt:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("betray_intro.jpg"), "Точка А · " + CONTENT.betray.title, "<b>" + escHtml(("Точка А · " + CONTENT.betray.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.betray.intro, g)), ikb([[btn("Начать →", "bt:start")]]));
     }
 
     case "values": {
       user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", dIdx: 0, tags: [], eIdx: 0, evidence: {}, started: false };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("values_intro.jpg"), "Точка А · " + CONTENT.values.title, "<b>Точка А · " + escHtml(CONTENT.values.title) + "</b>\n\n" + escHtml(genderize(CONTENT.values.intro, g)), ikb([[btn("Начать исследование →", "vl:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("values_intro.jpg"), "Точка А · " + CONTENT.values.title, "<b>" + escHtml(("Точка А · " + CONTENT.values.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.values.intro, g)), ikb([[btn("Начать исследование →", "vl:start")]]));
     }
 
     case "benefit": {
       user.activeTest = { id: "benefit", phase: "sphere", sphereIdx: 0, goal: "", needs: [], primary: [], qQueue: [], qIdx: 0, answers: [], started: false };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("benefit_intro.jpg"), "Точка А · " + CONTENT.benefit.title, "<b>Точка А · " + escHtml(CONTENT.benefit.title) + "</b>\n\n" + escHtml(genderize(CONTENT.benefit.intro, g)), ikb([[btn("Начать исследование →", "bf:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("benefit_intro.jpg"), "Точка А · " + CONTENT.benefit.title, "<b>" + escHtml(("Точка А · " + CONTENT.benefit.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.benefit.intro, g)), ikb([[btn("Начать исследование →", "bf:start")]]));
     }
 
     case "point_a_summary": {
@@ -814,7 +814,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
 
     case "point_b_intro": {
       const pb = CONTENT.intro.pointBIntro;
-      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_point_b.jpg"), pb.title, "<b>" + escHtml(pb.title) + "</b>\n\n" + escHtml(genderize(pb.text, g)), ikb([[btn((pb.btn || "Начать исследование желаний") + " →", "st:done_pbi")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_point_b.jpg"), pb.title, "<b>" + escHtml(pb.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(pb.text, g)), ikb([[btn((pb.btn || "Начать исследование желаний") + " →", "st:done_pbi")]]));
     }
 
     case "wish": {
@@ -937,7 +937,7 @@ async function renderWheelInit(api, chatId, user, msgId) {
     user.activeTest = null;
     return sendWheelChart(api, chatId,
       { title: "Колесо жизненного баланса · по ощущениям", labels: wheelLabels(), series: [{ name: "По ощущениям", color: "#f6c768", values: t.scores.slice() }] },
-      "✦ Колесо по ощущениям собрано:\n\n" + lines.join("\n") + "\n\nСохранено в таблице результатов.",
+      "<b>✦ КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО</b>\n\n" + lines.join("\n") + "\n\nСохранено в таблице результатов.",
       ikb([[btn("Узнать, как на самом деле →", "st:next")]]), "Колесо жизненного баланса · по ощущениям");
   }
   const s = spheres[t.idx];
@@ -1312,7 +1312,7 @@ async function showStage2BranchPick(api, chatId, user, msgId) {
   const s2 = CONTENT.stage2;
   const lines = s2.branches.map((b, i) => (i + 1) + ". " + b.name + " — " + b.subtitle);
   const rows = s2.branches.map((b) => [btn("✦ " + b.name, "s2:br:" + b.id)]);
-  return editOrSend(api, chatId, msgId, "✦ " + s2.title + "\n\n" + genderize(s2.intro, g) + "\n\n" + lines.join("\n"), ikb(rows));
+  return editOrSend(api, chatId, msgId, "<b>✦ " + escHtml(noYo(s2.title).toUpperCase()) + "</b>\n\n" + genderize(s2.intro, g) + "\n\n" + lines.join("\n"), ikb(rows));
 }
 
 async function showStage2Current(api, chatId, user, msgId) {
@@ -1349,7 +1349,7 @@ async function showStage2Current(api, chatId, user, msgId) {
   const weekObj = branch.weeks[(s2.week - 1) % branch.weeks.length];
   const dayObj = weekObj.days[s2.dayIndex];
   const txt = [
-    "✦ 12 недель Алхимика · Ветка «" + branch.name + "»",
+    "<b>✦ 12 НЕДЕЛЬ АЛХИМИКА · ВЕТКА «" + escHtml(noYo(branch.name).toUpperCase()) + "»</b>",
     "Цикл " + s2.cycle + " из 3 · Неделя " + s2.week + " из 4 · День " + (s2.dayIndex + 1) + " из 5",
     "Тема недели: " + weekObj.theme,
     "",
@@ -1402,7 +1402,7 @@ async function renderRetestWheel(api, chatId, user, msgId) {
       user.stage2.week = 1;
       user.stage2.dayIndex = 0;
       return sendWheelChart(api, chatId, retestChart,
-        "✦ Было и стало · Цикл " + cycleNum + " завершен!\n\n" + lines.join("\n") + "\n\nВпереди Цикл " + user.stage2.cycle + " из 3. Можешь оставить ту же ветку или выбрать новую.",
+        "<b>✦ БЫЛО И СТАЛО · ЦИКЛ " + cycleNum + " ЗАВЕРШЕН!</b>\n\n" + lines.join("\n") + "\n\nВпереди Цикл " + user.stage2.cycle + " из 3. Можешь оставить ту же ветку или выбрать новую.",
         ikb([[btn("Начать цикл " + user.stage2.cycle + " →", "s2:next_day")], [btn("Сменить ветку", "s2:change_branch")]])
       );
     } else {
@@ -1410,7 +1410,7 @@ async function renderRetestWheel(api, chatId, user, msgId) {
       user.stage2.week = 1;
       user.stage2.dayIndex = 0;
       return sendWheelChart(api, chatId, retestChart,
-        "✦ Поздравляю! Все 12 недель (3 цикла) пройдены!\n\n" + lines.join("\n") + "\n\nТвоя личная карта сохранена в таблице результатов. Можешь начать новый цикл в любой момент.",
+        "<b>✦ ПОЗДРАВЛЯЮ! ВСЕ 12 НЕДЕЛЬ (3 ЦИКЛА) ПРОЙДЕНЫ!</b>\n\n" + lines.join("\n") + "\n\nТвоя личная карта сохранена в таблице результатов. Можешь начать новый цикл в любой момент.",
         ikb([[btn("Начать новый круг 12 недель →", "s2:change_branch")]])
       );
     }
@@ -1588,7 +1588,7 @@ async function showResultsTable(api, chatId, user, msgId = null) {
     return editOrSend(api, chatId, msgId, "Моя таблица результатов\n\nЗдесь автоматически будут собираться расшифровки всех пройденных блоков по порядку пути. Начни игру, чтобы открыть первую запись.", ikb([[btn("Продолжить путь →", "st:next")]]));
   }
   const groups = ["Точка 0", "Точка А", "Точка Б", "Этап 2 · 12 недель"];
-  const lines = ["✦ МОЯ ТАБЛИЦА РЕЗУЛЬТАТОВ", ""];
+  const lines = ["<b>✦ МОЯ ТАБЛИЦА РЕЗУЛЬТАТОВ</b>", ""];
   const buttons = [];
   for (const grp of groups) {
     const list = entries.filter((e) => e.point === grp);
@@ -1610,7 +1610,7 @@ async function showResultsTable(api, chatId, user, msgId = null) {
 
 async function showWishesMenu(api, chatId, user) {
   const w = user.wishes || {};
-  const lines = ["✦ Мое желание и цели", ""];
+  const lines = ["<b>✦ МОЕ ЖЕЛАНИЕ И ЦЕЛИ</b>", ""];
   lines.push("Квантовое желание: " + (w.quantum ? "«" + w.quantum + "»" : "откроется на шаге «Небо желаний»"));
   lines.push("");
   if (w.goals && w.goals.length) {
@@ -1627,7 +1627,7 @@ async function showProgressMenu(api, chatId, user) {
   const s2 = user.stage2;
   const branch = CONTENT.stage2.branches.find((b) => b.id === s2.branchId);
   const lines = [
-    "✦ Твой личный прогресс",
+    "<b>✦ ТВОЙ ЛИЧНЫЙ ПРОГРЕСС</b>",
     "",
     "Этап 1 (Путь современного Алхимика): " + s1Done + " из " + STAGE1_STEPS.length + " шагов",
     "Записей в таблице результатов: " + Object.keys(user.results || {}).length,
@@ -1711,7 +1711,7 @@ async function renderResultScreen(api, chatId, user, id) {
     const lines = CONTENT.wheel.spheres.map((sp, i) => (i + 1) + ". " + sp.name + ": " + r.raw[i] + "/10");
     await sendWheelChart(api, chatId,
       { title: "Колесо жизненного баланса · по ощущениям", labels: wheelLabels(), series: [{ name: "По ощущениям", color: "#f6c768", values: r.raw.slice(0, 8) }] },
-      "✦ Колесо по ощущениям собрано:\n\n" + lines.join("\n") + "\n\nСохранено в таблице результатов.",
+      "<b>✦ КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО</b>\n\n" + lines.join("\n") + "\n\nСохранено в таблице результатов.",
       ikb([[btn("Узнать, как на самом деле →", "st:next")]]), "Колесо жизненного баланса · по ощущениям");
     return true;
   }
@@ -2032,7 +2032,7 @@ async function handleUpdateCore(update, api, store) {
         user.gender = data.endsWith(":m") ? "m" : "f";
         user.awaitingInput = null;
         markStepDone(user, "init");
-        await editOrSend(api, chatId, msgId, "✦ Персонаж создан: " + user.name + " (" + user.birth + ")", ikb(characterCreatedRows()));
+        await editOrSend(api, chatId, msgId, "<b>✦ ПЕРСОНАЖ СОЗДАН: " + escHtml(user.name) + "</b>" + " (" + escHtml(user.birth) + ")", ikb(characterCreatedRows()));
       }
 
       // Открыть пять дорог после заставки Старца
@@ -2415,7 +2415,7 @@ async function handleUpdateCore(update, api, store) {
         if (t && t.id === "wish" && t.selected.length >= 1) {
           user.wishes.goals = t.selected.slice(0, 3);
           user.awaitingInput = { type: "wish_quantum" };
-          await editOrSend(api, chatId, msgId, "✦ Цели на месяц зажжены:\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n") + "\n\n" + genderize(CONTENT.wish.quantumPrompt, g), null);
+          await editOrSend(api, chatId, msgId, "<b>✦ ЦЕЛИ НА МЕСЯЦ ЗАЖЖЕНЫ</b>\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n") + "\n\n" + genderize(CONTENT.wish.quantumPrompt, g), null);
         }
       }
 
@@ -2707,7 +2707,7 @@ async function handleUpdateCore(update, api, store) {
     if (text === "/support" || text === "Поддержи") {
       const card = CONTENT.stage2.supportCards[user.stage2.supportIdx % CONTENT.stage2.supportCards.length];
       user.stage2.supportIdx += 1;
-      await api.sendMessage(chatId, "✦ Поддержка\n\n" + genderize(card, g), { reply_markup: MAIN_MENU });
+      await api.sendMessage(chatId, "<b>✦ ПОДДЕРЖКА</b>\n\n" + genderize(card, g), { reply_markup: MAIN_MENU });
       await store.save(userId, user);
       return;
     }
@@ -2744,7 +2744,7 @@ async function handleUpdateCore(update, api, store) {
         } else {
           user.birth = parsedBirth.formatted;
           user.awaitingInput = null;
-          await api.sendMessage(chatId, "✦ Персонаж создан: " + user.name + " (" + user.birth + ")", {
+          await api.sendMessage(chatId, "<b>✦ ПЕРСОНАЖ СОЗДАН: " + escHtml(user.name) + "</b>" + " (" + escHtml(user.birth) + ")", {
             reply_markup: ikb(characterCreatedRows())
           });
         }

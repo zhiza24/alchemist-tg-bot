@@ -267,11 +267,11 @@ assert.ok(api.log.at(-1).text.includes("ЛИЧНАЯ КАРТА ПУТИ"));
 await sendText("Мое желание и цели");
 assert.ok(api.log.at(-1).text.includes("Квантовое желание"));
 await sendText("Поддержи");
-assert.ok(api.log.at(-1).text.includes("Поддержка"));
+assert.ok(api.log.at(-1).text.includes("ПОДДЕРЖКА"));
 await sendText("Сдвинь меня");
 assert.ok(api.log.at(-1).text.includes("Сдвиг"));
 await sendText("Прогресс");
-assert.ok(api.log.at(-1).text.includes("Твой личный прогресс"));
+assert.ok(api.log.at(-1).text.includes("ТВОЙ ЛИЧНЫЙ ПРОГРЕСС"));
 console.log("✓ Меню, накопительная таблица, полная расшифровка и персональный разбор работают");
 
 // --- STAGE 2: 12 WEEKS OF ALCHEMIST ---
@@ -315,7 +315,7 @@ await store.save(UID, user);
 await sendText("Продолжить путь");
 await click("s2:wk_sun"); // triggers retest wheel
 for (let i = 0; i < 8; i++) await click("rt:" + i + ":8");
-assert.ok(api.log.at(-1).text.includes("Было и стало"), "После 4 недель открывается сравнение Было и стало");
+assert.ok(api.log.at(-1).text.includes("БЫЛО И СТАЛО"), "После 4 недель открывается сравнение Было и стало");
 user = await store.get(UID);
 assert.equal(user.stage2.cycle, 2, "Переход к Циклу 2 из 3");
 assert.ok(user.results.retest_1, "Замер цикла 1 сохранен в таблице результатов");
@@ -410,7 +410,7 @@ console.log("✓ Парсер даты рождения: " + birthOk.length + " 
   await t4("Тест");
   await t4("10021979");
   await c4("init:g:f");
-  assert.equal(last4().text, "✦ Персонаж создан: Тест (10.02.1979)", "Нет карточки «Персонаж создан»: " + last4().text);
+  assert.equal(last4().text, "<b>✦ ПЕРСОНАЖ СОЗДАН: Тест</b> (10.02.1979)", "Нет карточки «Персонаж создан»: " + last4().text);
   assert.equal(rows4(), wantRows, "На карточке «Персонаж создан» нет кнопок «Начать путь» и «Исправить дату»: " + rows4());
   await c4("init:fix_birth");
   assert.equal((await store4.get(U4)).awaitingInput.type, "init_birth_fix", "«Исправить дату» не включает ожидание новой даты");
@@ -425,7 +425,7 @@ console.log("✓ Парсер даты рождения: " + birthOk.length + " 
   const u4 = await store4.get(U4);
   assert.equal(u4.birth, "15.05.1990", "Новая дата не сохранена");
   assert.equal(u4.awaitingInput, null, "После исправления даты ожидание ввода должно сброситься");
-  assert.equal(last4().text, "✦ Персонаж создан: Тест (15.05.1990)", "Карточка после исправления неверная: " + last4().text);
+  assert.equal(last4().text, "<b>✦ ПЕРСОНАЖ СОЗДАН: Тест</b> (15.05.1990)", "Карточка после исправления неверная: " + last4().text);
   assert.equal(rows4(), wantRows, "После исправления нет тех же двух кнопок: " + rows4());
   await c4("st:next");
   assert.ok(api4.log.some((m) => m.kind === "video" && m.file.endsWith("elder_voice_ty.mp4")), "«Начать путь» после исправления даты не ведет к Старцу");
@@ -713,7 +713,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
     if (stage.startsWith("strategy_")) assert.ok(card.text.includes(title), "На заставке " + stage + " нет названия этапа");
     else {
       assert.ok(/^<b>[^\n]+<\/b>$/.test(card.text) && card.text.toUpperCase().includes(title.toUpperCase()), "На картинке заставки " + stage + " должен быть только короткий жирный заголовок: " + card.text);
-      assert.ok(afterCard(card).text.includes(title), "В тексте после заставки " + stage + " нет названия этапа");
+      assert.ok(afterCard(card).text.toUpperCase().includes(title.toUpperCase()), "В тексте после заставки " + stage + " нет названия этапа");
     }
     assert.ok(card.text.length <= 1000, "Подпись заставки " + stage + " длиннее 1000 символов");
     assert.equal(/[\u0451\u0401]/.test(card.text), false, "Буква е с точками на заставке " + stage);
@@ -724,10 +724,10 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   const wheels = photos.filter((m) => /\/wheel_[^/]+\.png$/.test(m.file));
   assert.ok(wheels.length >= 3, "Картинка Колеса баланса должна уходить после wheel_init, wheel_real и повторного Колеса (" + wheels.length + ")");
   for (const w of wheels) assert.equal(fs.existsSync(w.file), false, "Временный PNG Колеса не удален: " + w.file);
-  const wInit = wheels.find((w) => w.text.includes("Колесо по ощущениям собрано"));
+  const wInit = wheels.find((w) => w.text.includes("КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО"));
   assert.ok(wInit && cbs(wInit).includes("st:next"), "После оценки 8 сфер нет картинки Колеса с кнопкой «Узнать, как на самом деле»");
   assert.ok(wheels.some((w) => w.text.includes("Итог: Колесо")), "После Колеса «как на самом деле» нет картинки сравнения");
-  assert.ok(wheels.some((w) => w.text.includes("Было и стало")), "После повторного Колеса нет картинки сравнения");
+  assert.ok(wheels.some((w) => w.text.includes("БЫЛО И СТАЛО")), "После повторного Колеса нет картинки сравнения");
   console.log("  колесо: " + wheels.map((w) => w.text.split("\n")[0] + " [" + w.text.length + "]").join(" | "));
 
   // Отдельный проход: старт по кнопке, повторное нажатие, /back и возврат из книги
