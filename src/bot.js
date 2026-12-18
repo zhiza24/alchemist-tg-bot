@@ -569,10 +569,12 @@ async function sendPassportPdf(api, chatId, user, fromResults) {
     const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "passport_send_"));
     const named = path.join(dir2, "Паспорт_героя_" + safeFileName(name) + ".pdf");
     fs.copyFileSync(res.pdfPath, named);
-    const caption = fromResults
+    const caption = fromResults === "diary"
+      ? "✦ Твой Дневник · PDF. Листай в свое удовольствие."
+      : fromResults
       ? "✦ Паспорт героя · " + name + " (" + birth + ") — листай в свое удовольствие."
       : "✦ Паспорт героя · " + name + " (" + birth + ") — открой файл, полистай в своем темпе, а потом жми «Продолжить путь →».";
-    const kb = fromResults ? ikb([[btn("← К таблице результатов", "tbl:back")]]) : ikb([[btn("Продолжить путь →", "st:done_hero")]]);
+    const kb = fromResults ? ikb([[btn("← Назад в Дневник", "tbl:back")]]) : ikb([[btn("Продолжить путь →", "st:done_hero")]]);
     try {
       await api.sendDocument(chatId, named, caption, { reply_markup: kb });
     } finally {
@@ -873,7 +875,7 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
     markStepDone(user, "strategy");
     user.navResult = "strategy";
     user.activeTest = null;
-    const txt = "✦ Итог: Твоя стратегия выбора\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».";
+    const txt = "✦ Итог: Твоя стратегия выбора\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Продолжить путь →", "st:next")]]), user)
   }
   const q = qs[t.idx];
@@ -911,7 +913,7 @@ async function renderChildhoodQuestion(api, chatId, user, msgId) {
     markStepDone(user, "childhood");
     user.navResult = "childhood";
     user.activeTest = null;
-    const txt = "✦ Итог: Истории одного детства\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».";
+    const txt = "✦ Итог: Истории одного детства\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
   }
   const s = stories[t.idx];
@@ -941,7 +943,7 @@ async function renderWheelInit(api, chatId, user, msgId) {
     user.activeTest = null;
     return sendWheelChart(api, chatId,
       { title: "Колесо жизненного баланса · по ощущениям", labels: wheelLabels(), series: [{ name: "По ощущениям", color: "#f6c768", values: t.scores.slice() }] },
-      "<b>✦ КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО</b>\n\n" + lines.join("\n") + "\n\nСохранено в таблице результатов.",
+      "<b>✦ КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО</b>\n\n" + lines.join("\n") + "\n\nСохранено в твоем Дневнике.",
       ikb([[btn("Узнать, как на самом деле →", "st:next")]]), "Колесо жизненного баланса · по ощущениям");
   }
   const s = spheres[t.idx];
@@ -979,7 +981,7 @@ async function renderWheelReality(api, chatId, user, msgId) {
       res.strong,
       res.lead,
       "",
-      "Сохранено в «Моей таблице результатов»."
+      "Сохранено в твоем Дневнике."
     ].join("\n");
     return sendWheelChart(api, chatId, {
       title: "Колесо баланса · ощущения и ответы",
@@ -1031,7 +1033,7 @@ async function renderDialogTurn(api, chatId, user, msgId) {
     markStepDone(user, "dialog");
     user.navResult = "dialog";
     user.activeTest = null;
-    return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
+    return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
   }
   const turn = turns[t.idx];
   const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + turns.length + "\n" + turn.speaker + ": «" + genderize(turn.text, g) + "»";
@@ -1104,7 +1106,7 @@ async function renderBg16(api, chatId, user, msgId) {
       markStepDone(user, "bg16");
       user.navResult = "bg16";
       user.activeTest = null;
-      const txt = "✦ Итог: Ведущее фоновое состояние\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».";
+      const txt = "✦ Итог: Ведущее фоновое состояние\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.";
       return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
     }
     const dq = B.deepQuestions[t.idx];
@@ -1134,7 +1136,7 @@ async function renderBetrayQuestion(api, chatId, user, msgId) {
     markStepDone(user, "betray");
     user.navResult = "betray";
     user.activeTest = null;
-    const txt = "✦ Итог: Круг тени и опоры\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».";
+    const txt = "✦ Итог: Круг тени и опоры\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
   }
   const q = qs[t.idx];
@@ -1201,7 +1203,7 @@ async function renderValuesStep(api, chatId, user, msgId) {
       markStepDone(user, "values");
       user.navResult = "values";
       user.activeTest = null;
-      return sendLongResult(api, chatId, msgId, "✦ Итог: Система ценностей\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
+      return sendLongResult(api, chatId, msgId, "✦ Итог: Система ценностей\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
     }
     const ev = V.evidence[t.eIdx];
     const qText = "Система ценностей · Реальные решения (" + (t.eIdx + 1) + " из " + V.evidence.length + ")\n\n" + genderize(ev.question, g);
@@ -1253,7 +1255,7 @@ async function renderBenefitStep(api, chatId, user, msgId) {
       markStepDone(user, "benefit");
       user.navResult = "benefit";
       user.activeTest = null;
-      return sendLongResult(api, chatId, msgId, "✦ Итог: Вторичные выгоды\n\n" + cleanScores(res.full) + "\n\nСохранено в «Моей таблице результатов».", ikb([[btn("Дальше по пути →", "st:next")]]), user);
+      return sendLongResult(api, chatId, msgId, "✦ Итог: Вторичные выгоды\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
     }
     const q = t.qQueue[t.qIdx];
     const qText = "Вторичные выгоды · Вопрос " + (t.qIdx + 1) + " из " + t.qQueue.length + "\n\n" + genderize(q.q, g);
@@ -1414,7 +1416,7 @@ async function renderRetestWheel(api, chatId, user, msgId) {
       user.stage2.week = 1;
       user.stage2.dayIndex = 0;
       return sendWheelChart(api, chatId, retestChart,
-        "<b>✦ ПОЗДРАВЛЯЮ! ВСЕ 12 НЕДЕЛЬ (3 ЦИКЛА) ПРОЙДЕНЫ!</b>\n\n" + lines.join("\n") + "\n\nТвоя личная карта сохранена в таблице результатов. Можешь начать новый цикл в любой момент.",
+        "<b>✦ ПОЗДРАВЛЯЮ! ВСЕ 12 НЕДЕЛЬ (3 ЦИКЛА) ПРОЙДЕНЫ!</b>\n\n" + lines.join("\n") + "\n\nТвоя личная карта сохранена в твоем Дневнике. Можешь начать новый цикл в любой момент.",
         ikb([[btn("Начать новый круг 12 недель →", "s2:change_branch")]])
       );
     }
@@ -1586,6 +1588,44 @@ async function returnFromBook(api, chatId, user) {
 
 // ---------- MENU VIEWS ----------
 
+// Дневник игрока: отметки пути человеческим языком + PDF.
+async function showDiary(api, chatId, user) {
+  const res = user.results || {};
+  const lines = ["<b>✦ ТВОЙ ДНЕВНИК</b>", ""];
+  const buttons = [];
+  let n = 0;
+  // 1. Имя и дата рождения, как только введены.
+  if (user.name) {
+    n++;
+    lines.push(n + ". <b>ИМЯ</b> — " + escHtml(noYo(user.name)));
+    if (user.birth) lines.push("    <b>ДАТА РОЖДЕНИЯ</b> — " + escHtml(user.birth));
+  }
+  // 2. Расшифровка по дате рождения и арканам, когда герой создан.
+  if (res.hero) {
+    n++;
+    const lead = cleanScores(res.hero.lead || "");
+    lines.push(n + ". <b>ТВОЙ ГЕРОЙ И АРКАНЫ</b>" + (lead ? " — " + escHtml(lead) : ""));
+    buttons.push([btn("Открыть: расшифровка по дате и арканам", "diary:r:hero")]);
+  }
+  // 3. Выбранная дорога и дальше каждая отметка по порядку пути.
+  const order = STAGE1_STEPS.map((st) => st.id).concat(Object.keys(res).filter((k) => !STAGE1_STEPS.some((st) => st.id === k)));
+  for (const id of order) {
+    if (id === "hero" || !res[id]) continue;
+    const item = res[id];
+    n++;
+    const lead = cleanScores(item.lead || "");
+    const title = id === "cards" ? "ВЫБРАННАЯ ДОРОГА" : noYo(item.title || id).toUpperCase();
+    lines.push(n + ". <b>" + escHtml(title) + "</b>" + (lead ? " — " + escHtml(lead) : ""));
+    buttons.push([btn("Открыть: " + (id === "cards" ? "выбранная дорога" : item.title || id), "diary:r:" + id)]);
+  }
+  if (!n) lines.push("Дневник пока пуст. Первая отметка появится, как только ты начнешь путь.");
+  const doneCount = MANDATORY_RESULT_IDS.filter((id) => Boolean(res[id])).length;
+  if (doneCount === MANDATORY_RESULT_IDS.length) buttons.push([btn("Твой персональный разбор", "diary:synth")]);
+  if (user.birth) buttons.push([btn("📄 Скачать PDF Дневника", "diary:pdf")]);
+  buttons.push([btn("Вернуться в игру →", "book:return")]);
+  return api.sendMessage(chatId, lines.join("\n").slice(0, 3900), { reply_markup: ikb(buttons) });
+}
+
 async function showResultsTable(api, chatId, user, msgId = null) {
   const entries = Object.values(user.results || {});
   if (!entries.length) {
@@ -1706,7 +1746,7 @@ async function renderResultScreen(api, chatId, user, id) {
     benefit: "Вторичные выгоды"
   };
   if (titles[id]) {
-    const txt = "✦ Итог: " + titles[id] + "\n\n" + cleanScores(r.full) + "\n\nСохранено в «Моей таблице результатов».";
+    const txt = "✦ Итог: " + titles[id] + "\n\n" + cleanScores(r.full) + "\n\nСохранено в твоем Дневнике.";
     const nextText = id === "strategy" ? "Продолжить путь →" : "Дальше по пути →";
     await sendLongResult(api, chatId, null, txt, ikb([[btn(nextText, "st:next")]]), user);
     return true;
@@ -1715,7 +1755,7 @@ async function renderResultScreen(api, chatId, user, id) {
     const lines = CONTENT.wheel.spheres.map((sp, i) => (i + 1) + ". " + sp.name + ": " + r.raw[i] + "/10");
     await sendWheelChart(api, chatId,
       { title: "Колесо жизненного баланса · по ощущениям", labels: wheelLabels(), series: [{ name: "По ощущениям", color: "#f6c768", values: r.raw.slice(0, 8) }] },
-      "<b>✦ КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО</b>\n\n" + lines.join("\n") + "\n\nСохранено в таблице результатов.",
+      "<b>✦ КОЛЕСО ПО ОЩУЩЕНИЯМ СОБРАНО</b>\n\n" + lines.join("\n") + "\n\nСохранено в твоем Дневнике.",
       ikb([[btn("Узнать, как на самом деле →", "st:next")]]), "Колесо жизненного баланса · по ощущениям");
     return true;
   }
@@ -1730,7 +1770,7 @@ async function renderResultScreen(api, chatId, user, id) {
       r.strong,
       r.lead,
       "",
-      "Сохранено в «Моей таблице результатов»."
+      "Сохранено в твоем Дневнике."
     ].join("\n");
     await sendWheelChart(api, chatId, {
       title: "Колесо баланса · ощущения и ответы",
@@ -2508,13 +2548,23 @@ async function handleUpdateCore(update, api, store) {
         await showCurrentStep(api, chatId, user, msgId);
       }
 
+      else if (data.startsWith("diary:r:")) {
+        const item = (user.results || {})[data.slice(8)];
+        if (item) await sendLongResult(api, chatId, null, "✦ " + item.title + " (" + item.point + ")\n\n" + cleanScores(item.full), ikb([[btn("← Назад в Дневник", "tbl:back")]]), user);
+      } else if (data === "diary:synth") {
+        await sendLongResult(api, chatId, null, cleanScores(buildPersonalSynthesis(user)), ikb([[btn("← Назад в Дневник", "tbl:back")]]), user);
+      } else if (data === "diary:pdf") {
+        if (!user.birth) await api.sendMessage(chatId, "PDF появится в Дневнике, когда будет создан твой герой.");
+        else await sendPassportPdf(api, chatId, user, "diary");
+      }
+
       // Table full details
       else if (data === "tbl:locked") {
         await api.sendMessage(chatId, "Персональный разбор откроется автоматически, как только ты пройдешь все обязательные исследования Точки 0 и Точки А.");
       } else if (data === "tbl:synth") {
-        await sendLongResult(api, chatId, msgId, cleanScores(buildPersonalSynthesis(user)), ikb([[btn("← Назад к таблице", "tbl:back")]]), user);
+        await sendLongResult(api, chatId, msgId, cleanScores(buildPersonalSynthesis(user)), ikb([[btn("← Назад в Дневник", "tbl:back")]]), user);
       } else if (data === "tbl:back") {
-        await showResultsTable(api, chatId, user, msgId);
+        await showDiary(api, chatId, user);
       } else if (data.startsWith("pass:")) {
         await handlePassportCallback(api, chatId, user, msgId, data);
         await store.save(userId, user);
@@ -2524,7 +2574,7 @@ async function handleUpdateCore(update, api, store) {
         const id = data.slice(4);
         const item = user.results[id];
         if (item) {
-          await sendLongResult(api, chatId, msgId, "✦ " + item.title + " (" + item.point + ")\n\n" + cleanScores(item.full), ikb([[btn("← Назад к таблице", "tbl:back")]]), user);
+          await sendLongResult(api, chatId, msgId, "✦ " + item.title + " (" + item.point + ")\n\n" + cleanScores(item.full), ikb([[btn("← Назад в Дневник", "tbl:back")]]), user);
         }
       }
 
@@ -2766,8 +2816,8 @@ async function handleUpdateCore(update, api, store) {
       await store.save(userId, user);
       return;
     }
-    if (text === "/results" || text === "Моя таблица результатов") {
-      await showResultsTable(api, chatId, user, null);
+    if (text === "/diary" || text.startsWith("/diary@") || text === "Дневник" || text === "/results" || text.startsWith("/results@") || text === "Моя таблица результатов") {
+      await showDiary(api, chatId, user);
       await store.save(userId, user);
       return;
     }

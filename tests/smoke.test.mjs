@@ -254,7 +254,7 @@ console.log("✓ Этап 1 пройден целиком: " + Object.keys(user.
 
 // Check Table + Personal Synthesis + Menu buttons
 await sendText("Моя таблица результатов");
-assert.ok(api.log.at(-1).text.includes("МОЯ ТАБЛИЦА РЕЗУЛЬТАТОВ"));
+assert.ok(api.log.at(-1).text.includes("ТВОЙ ДНЕВНИК"));
 {
   const nBefore = api.log.length;
   await click("tbl:bg16");
@@ -565,7 +565,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.ok(api3.log.slice(api3.log.indexOf(last3())).some((m) => m.text.includes("выбери обращение")), "Возврат должен показать текущий шаг инициации (выбор обращения), а не начинать ее заново");
   for (const entry of api3.log) assert.equal(/[\u0451\u0401]/.test(entry.text), false, "Буква е с точками в книге");
   const cmds = fs.readFileSync(path.join(CONTENT_DIR, "..", "src", "index.js"), "utf8");
-  const order = ["start", "reset", "back", "book", "results", "wishes", "progress", "support", "nudge"].map((c) => cmds.indexOf('command: "' + c + '"'));
+  const order = ["start", "diary", "reset", "back", "book", "wishes", "progress", "support", "nudge"].map((c) => cmds.indexOf('command: "' + c + '"'));
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), "Пункты выпадающего меню не в нужном порядке");
   assert.ok(cmds.includes("Книга · Архитектура личности") && cmds.includes("Где я сейчас · прогресс"), "Нет подписей меню «Книга» или «Где я сейчас»");
   console.log("✓ Книга: /book открывает оглавление, глава листается в одном сообщении, PDF уходит через sendDocument, возврат ведет на текущий шаг без сброса");
@@ -952,7 +952,7 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   await textM("Моя таблица результатов");
   await clickM("tbl:hero");
   assert.equal(lastM().kind, "document", "Из таблицы должен приходить PDF Паспорта");
-  assert.ok(kbM().some((b) => b.callback_data === "tbl:back" && b.text === "← К таблице результатов"));
+  assert.ok(kbM().some((b) => b.callback_data === "tbl:back" && b.text === "← Назад в Дневник"));
   for (const m of apiM.log) assert.equal(/[\u0451\u0401]/.test(m.text), false, "Буква е с точками: " + m.text.slice(0, 80));
   console.log("✓ PDF-буклет Паспорта героя (старт: природа + главный аркан): " + pages + " стр., " + ms + " мс; PDF сразу под портретом, старый pass:pdf и таблица результатов");
 }
@@ -1079,7 +1079,7 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   assert.ok(u.results.strategy.full !== firstFull || u.results.strategy.lead !== firstLead, "После перепрохождения итог стратегии должен стать новым: " + firstLead + " / " + u.results.strategy.lead);
   await tR("Моя таблица результатов");
   const tableText = lastR().text;
-  assert.equal((tableText.match(/Твоя стратегия выбора:/g) || []).length, 1, "В таблице стратегия указана один раз");
+  assert.equal((tableText.match(/ТВОЯ СТРАТЕГИЯ ВЫБОРА/g) || []).length, 1, "В таблице стратегия указана один раз");
   assert.ok(tableText.includes(u.results.strategy.lead), "В таблице показан последний итог стратегии");
 
   // Все пройденные тесты попадают в таблицу результатов
