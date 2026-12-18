@@ -1441,7 +1441,7 @@ function bookParaText(p) {
 }
 
 function bookBottomRow() {
-  return [btn("📄 Полная книга (PDF)", "book:pdf"), btn("↩ Вернуться в игру", "book:return")];
+  return [btn("📄 Полная книга (PDF)", "book:pdf"), btn("✕ Закрыть", "overlay:close")];
 }
 
 // Куда ведет «назад»/«дальше» с края главы: на соседнюю главу
@@ -1486,7 +1486,7 @@ async function showBookToc(api, chatId, msgId, tocPage = 0) {
     if (nav.length) rows.push(nav);
   }
   rows.push([btn("📄 Открыть полную книгу (PDF)", "book:pdf")]);
-  rows.push([btn("↩ Вернуться в игру", "book:return")]);
+  rows.push([btn("✕ Закрыть", "overlay:close")]);
   return editOrSend(api, chatId, msgId, lines.join("\n").slice(0, 3900), ikb(rows));
 }
 
@@ -1514,7 +1514,7 @@ async function showBookPage(api, chatId, msgId, chIdx, pgIdx) {
 async function sendBookPdf(api, chatId) {
   const b = bookData();
   const caption = "📖 " + b.title + " · " + b.author + " (" + (b.pdfPages || 54) + " стр.)";
-  const markup = ikb([[btn("↩ Вернуться в игру", "book:return")]]);
+  const markup = ikb([[btn("✕ Закрыть", "overlay:close")]]);
   if (typeof api.sendDocument === "function") {
     return api.sendDocument(chatId, mediaPath("arhitektura_lichnosti.pdf"), caption, { reply_markup: markup });
   }
@@ -1622,7 +1622,7 @@ async function showDiary(api, chatId, user) {
   const doneCount = MANDATORY_RESULT_IDS.filter((id) => Boolean(res[id])).length;
   if (doneCount === MANDATORY_RESULT_IDS.length) buttons.push([btn("Твой персональный разбор", "diary:synth")]);
   if (user.birth) buttons.push([btn("📄 Скачать PDF Дневника", "diary:pdf")]);
-  buttons.push([btn("Вернуться в игру →", "book:return")]);
+  buttons.push([btn("✕ Закрыть", "overlay:close")]);
   return api.sendMessage(chatId, lines.join("\n").slice(0, 3900), { reply_markup: ikb(buttons) });
 }
 
@@ -1663,7 +1663,7 @@ async function showWishesMenu(api, chatId, user) {
   } else {
     lines.push("Цели пока не выбраны — они появятся на шаге «Небо желаний».");
   }
-  return api.sendMessage(chatId, lines.join("\n"), { reply_markup: MAIN_MENU });
+  return api.sendMessage(chatId, lines.join("\n"), { reply_markup: ikb([[btn("✕ Закрыть", "overlay:close")]]) });
 }
 
 async function showProgressMenu(api, chatId, user) {
@@ -1686,7 +1686,7 @@ async function showProgressMenu(api, chatId, user) {
   } else {
     lines.push("Этап 2 (12 недель Алхимика): откроется после прохождения Этапа 1.");
   }
-  return api.sendMessage(chatId, lines.join("\n"), { reply_markup: MAIN_MENU });
+  return api.sendMessage(chatId, lines.join("\n"), { reply_markup: ikb([[btn("✕ Закрыть", "overlay:close")]]) });
 }
 
 // ---------- MAIN UPDATE HANDLER ----------
@@ -1839,7 +1839,7 @@ async function restoreNav(api, chatId, user, snap) {
 
 // Чистый чат как приложение: сообщения прошлого экрана удаляются при переходе на новый.
 const SCREEN_SENDS = ["sendMessage", "sendPhoto", "sendVideo", "sendPoll", "sendDocument", "sendAudio", "sendVideoNote", "sendMediaGroup"];
-function trackScreenApi(api, ids) {
+function trackScreenApi(api, ids, docs = null) {
   const w = {};
   for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(api)).concat(Object.keys(api))) {
     if (typeof api[k] === "function") w[k] = api[k].bind(api);
@@ -1849,12 +1849,26 @@ function trackScreenApi(api, ids) {
     if (typeof api[m] !== "function") continue;
     w[m] = async (...args) => {
       const res = await api[m].apply(api, args);
-      for (const r of Array.isArray(res) ? res : [res]) if (r && r.message_id) ids.push(r.message_id);
+      for (const r of Array.isArray(res) ? res : [res]) if (r && r.message_id) (m === "sendDocument" && docs ? docs : ids).push(r.message_id);
       return res;
     };
   }
   return w;
 }
+const OVERLAY_COMMANDS = /^\/(diary|results|book|wishes|progress|support|nudge)(@\w+)?(\s|$)|^(Дневник|Моя таблица результатов|Книга|Мое желание и цели|Прогресс|Поддержи|Сдвинь меня)$/;
+function isOverlayUpdate(update) {
+  if (update.message && typeof update.message.text === "string") return OVERLAY_COMMANDS.test(update.message.text.trim());
+  const d = update.callback_query && update.callback_query.data;
+  return typeof d === "string" && /^(overlay:close|book:|diary:|tbl:)/.test(d);
+}
+async function clearOverlayMessages(api, chatId, u) {
+  for (const id of Array.isArray(u.overlayMsgIds) ? u.overlayMsgIds : []) {
+    try { await api.deleteMessage(chatId, id); } catch (e) {}
+  }
+  u.overlayMsgIds = [];
+  if (u.overlayInput) u.overlayInput = null;
+}
+
 function isInPlaceUpdate(update) {
   const d = update.callback_query && update.callback_query.data;
   return typeof d === "string" && (/^(res:slide:|res:noop|card:slide:|card:noop)/.test(d));
@@ -1863,7 +1877,25 @@ function isInPlaceUpdate(update) {
 export async function handleUpdate(update, api, store) {
   const from0 = update.callback_query ? update.callback_query.from : update.poll_answer ? update.poll_answer.user : update.message && update.message.from;
   const newIds = [];
+  const docIds = [];
   const inPlace = isInPlaceUpdate(update);
+  const overlay = isOverlayUpdate(update);
+  const chatId0 = (update.message && update.message.chat.id) || (update.callback_query && update.callback_query.message && update.callback_query.message.chat.id) || (from0 && from0.id);
+  const keepOverlay = !!(update.callback_query && /^(diary:pdf|book:pdf)$/.test(update.callback_query.data || ""));
+  if (from0 && from0.id && (overlay || !inPlace) && !keepOverlay) {
+    // Новое меню заменяет прежнее; игровое действие или /start, /reset, /back закрывают открытое меню.
+    try {
+      const uo = await store.get(from0.id);
+      if (uo && Array.isArray(uo.overlayMsgIds) && uo.overlayMsgIds.length) {
+        await clearOverlayMessages(api, chatId0, uo);
+        await store.save(from0.id, uo);
+      }
+    } catch (e) {}
+  }
+  if (overlay && update.callback_query && update.callback_query.data === "overlay:close") {
+    try { await api.answerCallbackQuery(update.callback_query.id); } catch (e) {}
+    return;
+  }
   // Сообщения игрока с именем и датой рождения: пробуем убрать из чата.
   if (update.message && update.message.text && from0 && from0.id && !/^\//.test(update.message.text.trim())) {
     try {
@@ -1874,7 +1906,7 @@ export async function handleUpdate(update, api, store) {
       }
     } catch (e) {}
   }
-  api = trackScreenApi(api, newIds);
+  api = trackScreenApi(api, newIds, overlay ? docIds : null);
   // Постоянная шапка игры сверху: не входит в screenMsgIds и не удаляется при смене экранов.
   if (update.message && /^\/start(@\w+)?(\s|$)/.test((update.message.text || "").trim()) && from0 && from0.id) {
     try {
@@ -1892,6 +1924,14 @@ export async function handleUpdate(update, api, store) {
       try {
         const u1 = await store.get(from0.id);
         if (u1) {
+          if (overlay) {
+            // Меню — отдельный слой: экран игры не трогаем, PDF остается у игрока.
+            const ov = keepOverlay && Array.isArray(u1.overlayMsgIds) ? u1.overlayMsgIds : [];
+            if (update.message && update.message.message_id) ov.push(update.message.message_id);
+            u1.overlayMsgIds = ov.concat(newIds);
+            await store.save(from0.id, u1);
+            return;
+          }
           const cur = Array.isArray(u1.screenMsgIds) ? u1.screenMsgIds : [];
           if (inPlace || !newIds.length) {
             // Правка на месте: экран тот же, новые сообщения (если есть) добавляются.
@@ -2106,7 +2146,8 @@ async function handleUpdateCore(update, api, store) {
         await sendBookPdf(api, chatId);
         return;
       } else if (data === "book:return") {
-        await returnFromBook(api, chatId, user);
+        // Старая кнопка: просто закрывает меню, экран игры остается.
+        return;
         await store.save(userId, user);
         return;
       }
@@ -2704,7 +2745,11 @@ async function handleUpdateCore(update, api, store) {
     }
     if (text === "/start" || text.startsWith("/start ") || text === "Продолжить путь") {
       user.awaitingInput = null;
-      await showCurrentStep(api, chatId, user, null);
+      if (!user.stage2.active && user.navView === "card_done" && user.card) {
+        await restoreNav(api, chatId, user, { stepIndex: user.stepIndex, view: "card_done" });
+      } else {
+        await showCurrentStep(api, chatId, user, null);
+      }
       await store.save(userId, user);
       return;
     }
@@ -2834,14 +2879,14 @@ async function handleUpdateCore(update, api, store) {
     if (text === "/support" || text === "Поддержи") {
       const card = CONTENT.stage2.supportCards[user.stage2.supportIdx % CONTENT.stage2.supportCards.length];
       user.stage2.supportIdx += 1;
-      await api.sendMessage(chatId, "<b>✦ ПОДДЕРЖКА</b>\n\n" + genderize(card, g), { reply_markup: MAIN_MENU });
+      await api.sendMessage(chatId, "<b>✦ ПОДДЕРЖКА</b>\n\n" + genderize(card, g), { reply_markup: ikb([[btn("✕ Закрыть", "overlay:close")]]) });
       await store.save(userId, user);
       return;
     }
     if (text === "/nudge" || text === "Сдвинь меня") {
       const card = CONTENT.stage2.nudgeCards[user.stage2.nudgeIdx % CONTENT.stage2.nudgeCards.length];
       user.stage2.nudgeIdx += 1;
-      await api.sendMessage(chatId, "✦ Сдвиг\n\n" + genderize(card, g), { reply_markup: MAIN_MENU });
+      await api.sendMessage(chatId, "✦ Сдвиг\n\n" + genderize(card, g), { reply_markup: ikb([[btn("✕ Закрыть", "overlay:close")]]) });
       await store.save(userId, user);
       return;
     }
