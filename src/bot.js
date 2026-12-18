@@ -1466,18 +1466,16 @@ async function showBookToc(api, chatId, msgId, tocPage = 0) {
   const tp = Math.min(Math.max(0, tocPage), totalPages - 1);
   const from = tp * BOOK_TOC_PER_PAGE;
   const slice = chs.slice(from, from + BOOK_TOC_PER_PAGE);
-  const lines = [
-    "📖 " + b.title,
-    b.author,
-    "",
-    "Оглавление · выбери главу" + (totalPages > 1 ? " (часть " + (tp + 1) + " из " + totalPages + ")" : "")
-  ];
-  slice.forEach((ch, i) => {
-    lines.push("");
-    lines.push((from + i + 1) + ". " + ch.title + (ch.subtitle ? "\n     " + ch.subtitle : ""));
-  });
-  lines.push("");
-  lines.push("Читай прямо здесь, а полный практикум из " + (b.pdfPages || 54) + " страниц открывается кнопкой PDF.");
+  const lines = tp === 0
+    ? [
+        "<b>📖 Книга «Архитектура личности»</b>",
+        b.author,
+        "",
+        "Здесь собрана вся основа игры. Ты можешь читать ее целиком или по отдельным главам в любой момент, когда удобно, чтобы лучше понять, как все устроено.",
+        "",
+        "Выбери главу ниже:"
+      ]
+    : ["<b>📖 Книга «Архитектура личности»</b>", "", "Главы · часть " + (tp + 1) + " из " + totalPages + ". Выбери главу ниже:"];
   const rows = slice.map((ch, i) => [btn((from + i + 1) + ". " + ch.title, "book:ch:" + (from + i) + ":0")]);
   if (totalPages > 1) {
     const nav = [];
@@ -1506,7 +1504,7 @@ async function showBookPage(api, chatId, msgId, chIdx, pgIdx) {
   const prev = bookPrevTarget(chIdx, pgIdx);
   const next = bookNextTarget(chIdx, pgIdx);
   nav.push(prev ? btn("← Назад", prev) : btn("· · ·", "book:noop"));
-  nav.push(btn("Оглавление", "book:toc"));
+  nav.push(btn("К списку глав", "book:toc"));
   nav.push(next ? btn("Дальше →", next) : btn("· · ·", "book:noop"));
   return editOrSend(api, chatId, msgId, text, ikb([nav, bookBottomRow()]));
 }

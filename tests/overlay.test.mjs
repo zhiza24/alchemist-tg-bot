@@ -72,3 +72,29 @@ assert.ok(api.log.slice(-1)[0].text.includes("Твой путь определе
 
 for (const f of ["../src/bot.js", "./overlay.test.mjs"]) assert.equal(/[\u0451\u0401]/.test(fs.readFileSync(new URL(f, import.meta.url), "utf8")), false, "буква е с точками в " + f);
 console.log("✓ Меню поверх игры: экран не удаляется, Закрыть, PDF остается, шаг игры закрывает меню, /start после выбора дороги");
+
+// Книга: вступление без перечня глав, главы в слое меню, экран игры не тронут
+{
+  const before = (await u()).screenMsgIds.slice();
+  await t("/book");
+  let b = await u();
+  const toc = api.log.filter((m) => m.kind !== "delete").at(-1);
+  assert.ok(toc.text.includes("Выбери главу ниже") && toc.text.includes("в любой момент, когда удобно"), "Во вступлении книги нет вводного текста");
+  assert.ok(!/\n1\. /.test(toc.text), "Во вступлении книги перечислены главы текстом");
+  await c("book:ch:0:0");
+  b = await u();
+  const page = api.log.filter((m) => m.kind !== "edit" ? true : true).at(-1);
+  const kb = JSON.stringify([(page.extra || {}).reply_markup, ...api.log.slice(-2).map((m) => (m.extra || {}).reply_markup)]);
+  assert.ok(kb.includes("К списку глав") && kb.includes("overlay:close"), "В главе нет «К списку глав» и «✕ Закрыть»");
+  assert.deepEqual(b.screenMsgIds, before, "Глава книги не должна трогать экран игры");
+  assert.ok(!(b.overlayMsgIds || []).some((id) => before.includes(id)), "Книга попала в экран игры");
+  await c("book:toc");
+  await c("overlay:close");
+  b = await u();
+  assert.deepEqual(b.screenMsgIds, before, "Закрытие книги не трогает экран игры");
+  assert.equal((b.overlayMsgIds || []).length, 0);
+  const cmds = fs.readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+  const order = ["reset", "back", "diary", "book", "wishes", "progress", "support", "nudge", "start"].map((x) => cmds.indexOf('command: "' + x + '"'));
+  assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), "Порядок меню");
+  console.log("✓ Книга: вступление и кнопки глав, главы в слое меню, закрытие оставляет шаг игры; порядок меню");
+}

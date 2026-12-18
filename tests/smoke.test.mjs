@@ -542,7 +542,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c3("book:ch:0:0");
   assert.equal(last3().kind, "edit", "Глава должна открываться в том же сообщении");
   assert.ok(last3().text.startsWith("📖 Глава 1 из 12 · стр. 1/"), "Нет заголовка страницы главы: " + last3().text.slice(0, 60));
-  assert.ok(cbs3().includes("book:ch:0:1") && cbs3().includes("book:toc"), "Нет кнопки «Дальше» или «Оглавление» в главе");
+  assert.ok(cbs3().includes("book:ch:0:1") && cbs3().includes("book:toc"), "Нет кнопки «Дальше» или «К списку глав» в главе");
   await c3("book:ch:0:1");
   assert.ok(last3().text.startsWith("📖 Глава 1 из 12 · стр. 2/"), "Листание страницы главы не сработало");
   assert.ok(!last3().text.includes("#"), "На странице остался служебный #");
@@ -565,7 +565,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.equal(((await store3.get(U3)).overlayMsgIds || []).length, 0, "Закрытие книги убирает меню, экран игры остается");
   for (const entry of api3.log) assert.equal(/[\u0451\u0401]/.test(entry.text), false, "Буква е с точками в книге");
   const cmds = fs.readFileSync(path.join(CONTENT_DIR, "..", "src", "index.js"), "utf8");
-  const order = ["start", "diary", "reset", "back", "book", "wishes", "progress", "support", "nudge"].map((c) => cmds.indexOf('command: "' + c + '"'));
+  const order = ["reset", "back", "diary", "book", "wishes", "progress", "support", "nudge", "start"].map((c) => cmds.indexOf('command: "' + c + '"'));
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), "Пункты выпадающего меню не в нужном порядке");
   assert.ok(cmds.includes("Книга · Архитектура личности") && cmds.includes("Где я сейчас · прогресс"), "Нет подписей меню «Книга» или «Где я сейчас»");
   console.log("✓ Книга: /book открывает оглавление, глава листается в одном сообщении, PDF уходит через sendDocument, возврат ведет на текущий шаг без сброса");
