@@ -50,7 +50,7 @@ await c("diary:pdf");
 const pdf = api.log.filter((m) => m.kind === "document").at(-1);
 assert.ok(pdf, "PDF отправлен");
 await c("overlay:close");
-assert.ok(!api.deletedIds.includes(pdf.id), "Закрытие Дневника не удаляет скачанный PDF");
+assert.ok(api.deletedIds.includes(pdf.id), "Закрытие Дневника удаляет и скачанный PDF");
 
 // Действие в игре закрывает открытое меню
 await t("/diary");
@@ -97,4 +97,46 @@ console.log("✓ Меню поверх игры: экран не удаляет�
   const order = ["reset", "back", "diary", "book", "wishes", "progress", "support", "nudge", "start"].map((x) => cmds.indexOf('command: "' + x + '"'));
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), "Порядок меню");
   console.log("✓ Книга: вступление и кнопки глав, главы в слое меню, закрытие оставляет шаг игры; порядок меню");
+}
+
+// Книга: глава -> PDF -> Закрыть удаляет и главу, и PDF; экран игры остается
+{
+  const before = (await u()).screenMsgIds.slice();
+  const kbOf = (m) => JSON.stringify(((m.extra || {}).reply_markup || {}).inline_keyboard || []);
+  await t("/book");
+  const cmdId = mid - 1;
+  await c("book:ch:0:0");
+  let b = await u();
+  const chapterId = (b.overlayMsgIds || []).find((id) => id !== cmdId);
+  assert.ok(chapterId, "Глава записана в слой меню");
+  assert.ok(!api.deletedIds.includes(chapterId), "Открытие главы не удаляет сообщение книги");
+  assert.ok(kbOf(api.log.at(-1)).includes("overlay:close"), "В главе есть Закрыть");
+  await c("book:ch:0:1");
+  await c("book:pdf");
+  const bookPdf = api.log.filter((m) => m.kind === "document").at(-1);
+  assert.ok(kbOf(bookPdf).includes("overlay:close"), "У PDF книги есть Закрыть");
+  b = await u();
+  assert.ok(b.overlayMsgIds.includes(chapterId) && b.overlayMsgIds.includes(bookPdf.id), "Глава и PDF книги записаны в слой меню");
+  await c("overlay:close");
+  b = await u();
+  assert.ok(api.deletedIds.includes(chapterId), "Закрыть удаляет главу");
+  assert.ok(api.deletedIds.includes(bookPdf.id), "Закрыть удаляет PDF книги");
+  assert.deepEqual(b.screenMsgIds, before, "Экран игры не тронут");
+  assert.equal((b.overlayMsgIds || []).length, 0);
+  // Закрыть на PDF, даже если состояние потеряло записи меню
+  await t("/book"); await c("book:ch:1:0"); await c("book:pdf");
+  const pdf2 = api.log.filter((m) => m.kind === "document").at(-1);
+  b = await u(); const chap2 = b.overlayMsgIds.filter((id) => id !== pdf2.id);
+  b.overlayMsgIds = []; await store.save(U, b);
+  await handleUpdate({ callback_query: { id: "cq", from: { id: U }, message: { message_id: pdf2.id, chat: { id: U } }, data: "overlay:close" } }, api, store);
+  assert.ok(api.deletedIds.includes(pdf2.id), "Закрыть на PDF удаляет сам PDF даже без записи в состоянии");
+  for (const id of chap2) { try { await api.deleteMessage(U, id); } catch (e) {} }
+  // PDF Дневника закрывается вместе с Дневником
+  await t("/diary"); await c("diary:pdf");
+  const dpdf = api.log.filter((m) => m.kind === "document").at(-1);
+  assert.ok(kbOf(dpdf).includes("overlay:close"), "У PDF Дневника есть Закрыть");
+  await c("overlay:close");
+  assert.ok(api.deletedIds.includes(dpdf.id), "Закрыть удаляет PDF Дневника");
+  assert.deepEqual((await u()).screenMsgIds, before, "Экран игры не тронут после Дневника");
+  console.log("✓ Книга: глава и PDF закрываются вместе, Закрыть на PDF работает, PDF Дневника закрывается");
 }

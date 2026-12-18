@@ -574,7 +574,11 @@ async function sendPassportPdf(api, chatId, user, fromResults) {
       : fromResults
       ? "✦ Паспорт героя · " + name + " (" + birth + ") — листай в свое удовольствие."
       : "✦ Паспорт героя · " + name + " (" + birth + ") — открой файл, полистай в своем темпе, а потом жми «Продолжить путь →».";
-    const kb = fromResults ? ikb([[btn("← Назад в Дневник", "tbl:back")]]) : ikb([[btn("Продолжить путь →", "st:done_hero")]]);
+    const kb = fromResults === "diary"
+      ? ikb([[btn("← Назад в Дневник", "tbl:back")], [btn("✕ Закрыть", "overlay:close")]])
+      : fromResults
+      ? ikb([[btn("← Назад в Дневник", "tbl:back")], [btn("✕ Закрыть", "overlay:close")]])
+      : ikb([[btn("Продолжить путь →", "st:done_hero")]]);
     try {
       await api.sendDocument(chatId, named, caption, { reply_markup: kb });
     } finally {
@@ -1879,19 +1883,29 @@ export async function handleUpdate(update, api, store) {
   const inPlace = isInPlaceUpdate(update);
   const overlay = isOverlayUpdate(update);
   const chatId0 = (update.message && update.message.chat.id) || (update.callback_query && update.callback_query.message && update.callback_query.message.chat.id) || (from0 && from0.id);
-  const keepOverlay = !!(update.callback_query && /^(diary:pdf|book:pdf)$/.test(update.callback_query.data || ""));
+  const cbData0 = (update.callback_query && update.callback_query.data) || "";
+  // Внутри открытого меню (главы книги, PDF, подробности Дневника) прежние сообщения меню не стираем заранее:
+  // глава правится на месте, а PDF добавляется рядом. Все они остаются в overlayMsgIds и закрываются вместе.
+  const keepOverlay = /^(diary:pdf|book:pdf|book:noop|book:toc(:\d+)?|book:ch:\d+:\d+)$/.test(cbData0);
+  const overlayBefore = [];
   if (from0 && from0.id && (overlay || !inPlace) && !keepOverlay) {
     // Новое меню заменяет прежнее; игровое действие или /start, /reset, /back закрывают открытое меню.
     try {
       const uo = await store.get(from0.id);
-      if (uo && Array.isArray(uo.overlayMsgIds) && uo.overlayMsgIds.length) {
+      if (uo && Array.isArray(uo.overlayMsgIds)) overlayBefore.push(...uo.overlayMsgIds);
+      if (keepOverlay) {
+        // ничего не удаляем
+      } else if (uo && Array.isArray(uo.overlayMsgIds) && uo.overlayMsgIds.length) {
         await clearOverlayMessages(api, chatId0, uo);
         await store.save(from0.id, uo);
       }
     } catch (e) {}
   }
-  if (overlay && update.callback_query && update.callback_query.data === "overlay:close") {
+  if (overlay && update.callback_query && (cbData0 === "overlay:close" || cbData0 === "book:return")) {
     try { await api.answerCallbackQuery(update.callback_query.id); } catch (e) {}
+    // Сообщение, на котором нажали «✕ Закрыть», удаляем всегда, даже если оно не записано в состоянии.
+    const pressed = update.callback_query.message && update.callback_query.message.message_id;
+    if (pressed && typeof api.deleteMessage === "function") { try { await api.deleteMessage(chatId0, pressed); } catch (e) {} }
     return;
   }
   // Сообщения игрока с именем и датой рождения: пробуем убрать из чата.
@@ -1904,7 +1918,7 @@ export async function handleUpdate(update, api, store) {
       }
     } catch (e) {}
   }
-  api = trackScreenApi(api, newIds, overlay ? docIds : null);
+  api = trackScreenApi(api, newIds, null);
   // Постоянная шапка игры сверху: не входит в screenMsgIds и не удаляется при смене экранов.
   if (update.message && /^\/start(@\w+)?(\s|$)/.test((update.message.text || "").trim()) && from0 && from0.id) {
     try {
@@ -1924,9 +1938,11 @@ export async function handleUpdate(update, api, store) {
         if (u1) {
           if (overlay) {
             // Меню — отдельный слой: экран игры не трогаем, PDF остается у игрока.
-            const ov = keepOverlay && Array.isArray(u1.overlayMsgIds) ? u1.overlayMsgIds : [];
+            const ov = keepOverlay ? overlayBefore.slice() : [];
+            const pressedId = update.callback_query && update.callback_query.message && update.callback_query.message.message_id;
+            if (keepOverlay && pressedId && !ov.includes(pressedId)) ov.push(pressedId);
             if (update.message && update.message.message_id) ov.push(update.message.message_id);
-            u1.overlayMsgIds = ov.concat(newIds);
+            u1.overlayMsgIds = [...new Set(ov.concat(newIds, docIds))];
             await store.save(from0.id, u1);
             return;
           }
@@ -2589,9 +2605,9 @@ async function handleUpdateCore(update, api, store) {
 
       else if (data.startsWith("diary:r:")) {
         const item = (user.results || {})[data.slice(8)];
-        if (item) await sendLongResult(api, chatId, null, "✦ " + item.title + " (" + item.point + ")\n\n" + cleanScores(item.full), ikb([[btn("← Назад в Дневник", "tbl:back")]]), user);
+        if (item) await sendLongResult(api, chatId, null, "✦ " + item.title + " (" + item.point + ")\n\n" + cleanScores(item.full), ikb([[btn("← Назад в Дневник", "tbl:back")], [btn("✕ Закрыть", "overlay:close")]]), user);
       } else if (data === "diary:synth") {
-        await sendLongResult(api, chatId, null, cleanScores(buildPersonalSynthesis(user)), ikb([[btn("← Назад в Дневник", "tbl:back")]]), user);
+        await sendLongResult(api, chatId, null, cleanScores(buildPersonalSynthesis(user)), ikb([[btn("← Назад в Дневник", "tbl:back")], [btn("✕ Закрыть", "overlay:close")]]), user);
       } else if (data === "diary:pdf") {
         if (!user.birth) await api.sendMessage(chatId, "PDF появится в Дневнике, когда будет создан твой герой.");
         else await sendPassportPdf(api, chatId, user, "diary");
@@ -2601,7 +2617,7 @@ async function handleUpdateCore(update, api, store) {
       else if (data === "tbl:locked") {
         await api.sendMessage(chatId, "Персональный разбор откроется автоматически, как только ты пройдешь все обязательные исследования Точки 0 и Точки А.");
       } else if (data === "tbl:synth") {
-        await sendLongResult(api, chatId, msgId, cleanScores(buildPersonalSynthesis(user)), ikb([[btn("← Назад в Дневник", "tbl:back")]]), user);
+        await sendLongResult(api, chatId, msgId, cleanScores(buildPersonalSynthesis(user)), ikb([[btn("← Назад в Дневник", "tbl:back")], [btn("✕ Закрыть", "overlay:close")]]), user);
       } else if (data === "tbl:back") {
         await showDiary(api, chatId, user);
       } else if (data.startsWith("pass:")) {
@@ -2613,7 +2629,7 @@ async function handleUpdateCore(update, api, store) {
         const id = data.slice(4);
         const item = user.results[id];
         if (item) {
-          await sendLongResult(api, chatId, msgId, "✦ " + item.title + " (" + item.point + ")\n\n" + cleanScores(item.full), ikb([[btn("← Назад в Дневник", "tbl:back")]]), user);
+          await sendLongResult(api, chatId, msgId, "✦ " + item.title + " (" + item.point + ")\n\n" + cleanScores(item.full), ikb([[btn("← Назад в Дневник", "tbl:back")], [btn("✕ Закрыть", "overlay:close")]]), user);
         }
       }
 
