@@ -1,1 +1,1 @@
-$(cat /tmp/scoring.js)
+PLACEHOLDER
