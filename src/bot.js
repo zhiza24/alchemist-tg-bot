@@ -2279,8 +2279,11 @@ async function handleUpdateCore(update, api, store) {
 
       // Step transitions
       if (data === "st:go_init") {
+        console.log(new Date().toISOString(), "st:go_init from", userId);
         markStepDone(user, "welcome");
         await showCurrentStep(api, chatId, user, null);
+        await store.save(userId, user);
+        console.log(new Date().toISOString(), "st:go_init done, stepIndex=", user.stepIndex);
       } else if (data === "st:done_elder") {
         markStepDone(user, "elder");
         await showCurrentStep(api, chatId, user, null);
