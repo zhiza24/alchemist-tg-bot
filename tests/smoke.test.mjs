@@ -193,7 +193,7 @@ for (let s = 0; s < 8; s++) {
 }
 await click("st:next"); // dialog intro
 await click("dl:start");
-for (let i = 0; i < 5; i++) {
+for (let i = 0; i < CONTENT.dialog.cards.length; i++) {
   await answerPoll(0);
   await click("dl:next");
 }
@@ -213,12 +213,14 @@ for (let i = 0; i < 24; i++) {
 }
 await click("st:next"); // values intro (фото-заставка)
 await click("vl:start");
+assert.deepEqual(api.lastInline.flat().map((b) => b.callback_data), CONTENT.values.spheres.map((s, i) => "vl:sp:" + i), "В Системе ценностей доступны все 12 сфер");
 await click("vl:sp:0");
 await click("vl:gl:0");
 for (let i = 0; i < 12; i++) await answerPoll(0);
 for (let i = 0; i < 3; i++) await answerPoll(0);
 await click("st:next"); // benefit intro (фото-заставка)
 await click("bf:start");
+assert.deepEqual(api.lastInline.flat().map((b) => b.callback_data), CONTENT.benefit.spheres.map((s, i) => "bf:sp:" + i), "Во Вторичных выгодах доступны все 11 сфер");
 await click("bf:sp:0");
 await click("bf:gl:0");
 assert.ok(api.lastInline.every((row) => row.length === 1), "Вторичные выгоды: потребности должны идти по 1 кнопке в ряд без обрезки");
@@ -795,7 +797,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c6("st:next"); // dialog intro
   assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_fire.jpg") && last6().kind === "send" && cbs(last6()).includes("dl:start"), "Диалог должен начинаться с фото-заставки Старца у костра");
   await c6("dl:start");
-  for (let i = 0; i < 5; i++) { await p6(0); await c6("dl:next"); }
+  for (let i = 0; i < CONTENT.dialog.cards.length; i++) { await p6(0); await c6("dl:next"); }
   await c6("st:next");
   await c6("bg:start");
   for (let i = 0; i < 21; i++) await p6(i % 8);
