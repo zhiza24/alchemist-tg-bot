@@ -237,16 +237,28 @@ async function sendStrategyStageIntro(api, chatId, stageKey, g) {
   );
 }
 
-// Сцена стратегии + сразу первый вопрос этапа под ней, без промежуточной кнопки.
+// Сцена стратегии отдельно: заставка + кнопка. Вопросы появляются только после нажатия.
 async function sendStrategyStageWithQuestion(api, chatId, user, stageKey, g) {
-  await sendStrategyStageIntro(api, chatId, stageKey, g);
+  const st = CONTENT.strategy.stages && CONTENT.strategy.stages[stageKey];
+  const meta = STRATEGY_STAGE_META[stageKey] || STRATEGY_STAGE_META.fog;
+  const title = st ? st.title + (st.sub ? " · " + st.sub : "") : "Твоя стратегия выбора";
+  const body = st ? genderize(htmlToPlain(st.html), g) : "";
   const t = user.activeTest;
   if (t && t.id === "strategy") {
     t.started = true;
     t.shownStages = t.shownStages || {};
     t.shownStages[stageKey] = true;
+    t.pendingStage = stageKey;
   }
-  return renderStrategyQuestion(api, chatId, user, null);
+  const btnText = meta.btn || "Начать вопросы →";
+  return sendPhotoThenText(
+    api,
+    chatId,
+    mediaPath(meta.img),
+    "<b>" + escHtml(noYo(title).toUpperCase()) + "</b>" + (body ? "\n\n" + escHtml(body) : ""),
+    ikb([[btn(btnText, "str:stage:" + stageKey)]]),
+    title
+  );
 }
 
 function ikb(rows) {
@@ -920,7 +932,10 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
   const rawOpts = q.a || q.o || [];
   const order = Array.isArray(q.perm) && q.perm.length === rawOpts.length ? q.perm : rawOpts.map((_, i) => i);
   const stageName = (CONTENT.strategy.stages && CONTENT.strategy.stages[q.st] && CONTENT.strategy.stages[q.st].title) || "";
-  const qText = "Твоя стратегия выбора · Вопрос " + (t.idx + 1) + " из " + qs.length + (stageName ? " (" + stageName + ")" : "") + "\n\n" + genderize(q.q || "", g);
+  const stageQs = qs.filter(x => x.st === q.st);
+  const stageIdx = Math.max(0, stageQs.findIndex(x => x === q));
+  const stageTotal = stageQs.length || 1;
+  const qText = (stageName || "Твоя стратегия выбора") + " · " + (stageIdx + 1) + " из " + stageTotal + "\n\n" + genderize(q.q || "", g);
   const opts = order.map((origIdx) => genderize(rawOpts[origIdx], g));
   const codes = order.map((origIdx) => keys[origIdx]);
   return sendTestPoll(api, chatId, user, qText, opts, { testId: "strategy", idx: t.idx, codes });
@@ -2340,6 +2355,12 @@ async function handleUpdateCore(update, api, store) {
           user.activeTest.shownStages = user.activeTest.shownStages || {};
           if (data.startsWith("str:stage:")) user.activeTest.shownStages[data.split(":")[2]] = true;
           else user.activeTest.shownStages.fog = true;
+          await renderStrategyQuestion(api, chatId, user, null);
+        }
+      } else if (data.startsWith("str:stage:")) {
+        const stageKey = data.slice("str:stage:".length);
+        if (user.activeTest && user.activeTest.id === "strategy") {
+          user.activeTest.pendingStage = null;
           await renderStrategyQuestion(api, chatId, user, null);
         }
       } else if (data === "str:elder") {
