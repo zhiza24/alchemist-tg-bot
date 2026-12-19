@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CONTENT } from "../src/content.js";
-import { buildPersonalSynthesis } from "../src/scoring.js";
+import { buildPersonalSynthesis, scoreValues } from "../src/scoring.js";
 import { FileUserStore } from "../src/storage.js";
 
 // Main-game content integrity: every sphere present in the source game must be reachable.
@@ -91,6 +91,28 @@ for (const id of ["hero", "cards", "strategy", "childhood", "wheel_init", "wheel
 assert.ok(summary.includes("Первая цель"), "Персональный разбор не включил выбранную цель");
 assert.ok(summary.includes("Мое квантовое желание"), "Персональный разбор не включил квантовое желание");
 assert.ok(summary.includes("Цели ближайшего пути"), "Формулировка целей должна поддерживать выбор от одной до трех");
+
+const chosenSphere = CONTENT.values.spheres[0];
+const dynamicOptions = CONTENT.values.sphereOptionTexts[0];
+const makeValueState = (innerTag) => ({
+  sphereIdx: 0,
+  goal: CONTENT.values.goals[0][0],
+  goalBranch: 0,
+  tags: ["achievement", ...Array(11).fill(innerTag)],
+  answers: Array.from({ length: 12 }, (_, i) => ({
+    sphere: chosenSphere.name,
+    choice: i === 0 ? 0 : 1,
+    answer: i === 0 ? dynamicOptions.achievement : dynamicOptions[innerTag],
+    value: CONTENT.values.domains[i][i === 0 ? "va" : "vb"],
+    tag: i === 0 ? "achievement" : innerTag
+  })),
+  evidence: {}
+});
+const valueResultA = scoreValues(makeValueState("autonomy"));
+const valueResultB = scoreValues(makeValueState("security"));
+assert.ok(valueResultA.full.includes(dynamicOptions.autonomy), "Расшифровка ценностей должна использовать фактический выбранный вариант");
+assert.ok(valueResultB.full.includes(dynamicOptions.security), "Расшифровка ценностей должна использовать другой фактический вариант");
+assert.notEqual(valueResultA.full, valueResultB.full, "Разные ответы игроков должны давать разные расшифровки ценностей");
 
 const tempDir = mkdtempSync(path.join(os.tmpdir(), "alchemist-user-store-"));
 try {
