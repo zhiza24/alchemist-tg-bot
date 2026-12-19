@@ -23,6 +23,7 @@ assert.equal(CONTENT.bg16.deepQuestions.length, 9, "Фоновое состоя�
 assert.equal(CONTENT.betray.questions.length, 24, "Круг тени и опоры: 24 вопроса");
 assert.equal(CONTENT.values.domains.length, 12, "Ценности: 12 вопросов по сферам");
 assert.equal(CONTENT.values.evidence.length, 3, "Ценности: 3 вопроса о реальных решениях");
+assert.ok(CONTENT.values.evidence.every((q) => q.question.includes("{sphere}") && q.sub && q.choices.length === 5), "Каждый вопрос реальных решений должен учитывать выбранную сферу и содержать 5 вариантов");
 
 for (const [name, questions, getOptions] of [
   ["Стратегия", CONTENT.strategy.questions, (q) => q.a],
