@@ -878,14 +878,22 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
   const g = user.gender || "f";
   const qs = CONTENT.strategy.questions;
   if (t.idx >= qs.length) {
+    // Сначала короткий ориентир
+    if (!t.shortShown) {
+      t.shortShown = true;
+      const res = scoreStrategy(t.answers, g);
+      const short = "✦ Твоя стратегия выбора\n\n" + cleanScores(res.lead || res.name || "") + "\n\nТы {прошел|прошла} через туман и мост. Сейчас — короткий ориентир, дальше встреча со Старцем у костра.".replace(/\{([^|}]*)\|([^}]*)\}/g, (_, m, w) => g === "f" ? w : m);
+      return editOrSend(api, chatId, msgId, short, ikb([[btn("К Старцу у костра →", "str:elder")]]));
+    }
+    // Потом Старец у костра
     if (!t.elderShown) {
       t.elderShown = true;
       const se = CONTENT.intro.strategyElder;
       const video = g === "m" ? "elder_strategy_m" : "elder_strategy_f";
       const caption = "<b>" + escHtml(se.title.toUpperCase()) + "</b>\n\n" + genderize(se.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
-      // Видео без подписи: под ним только текст Старца и кнопка «Продолжить путь →»
-      return sendSceneSplit(api, chatId, "video", mediaPath(video + ".mp4"), "", caption, ikb([[btn("Продолжить путь →", "str:result")]]), VIDEO_META[video]);
+      return sendSceneSplit(api, chatId, "video", mediaPath(video + ".mp4"), "", caption, ikb([[btn("Открыть полный результат →", "str:result")]]), VIDEO_META[video]);
     }
+    // Полный итог
     const res = scoreStrategy(t.answers, g);
     saveResult(user, "strategy", {
       point: "Точка 0",
@@ -900,7 +908,7 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
     user.navResult = "strategy";
     user.activeTest = null;
     const txt = "✦ Итог: Твоя стратегия выбора\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.";
-    return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Продолжить путь →", "st:next")]]), user)
+    return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
   }
   const q = qs[t.idx];
   t.shownStages = t.shownStages || {};
@@ -2333,6 +2341,10 @@ async function handleUpdateCore(update, api, store) {
           if (data.startsWith("str:stage:")) user.activeTest.shownStages[data.split(":")[2]] = true;
           else user.activeTest.shownStages.fog = true;
           await renderStrategyQuestion(api, chatId, user, null);
+        }
+      } else if (data === "str:elder") {
+        if (user.activeTest && user.activeTest.id === "strategy") {
+          await renderStrategyQuestion(api, chatId, user, msgId);
         }
       } else if (data === "str:result") {
         const step = STAGE1_STEPS[user.stepIndex];
