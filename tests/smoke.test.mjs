@@ -260,6 +260,9 @@ for (const id of ["strategy", "childhood", "wheel_init", "wheel_real", "dialog",
 }
 assert.equal(user.results.dialog.responses.answers.length, CONTENT.dialog.cards.length, "Сохраняются ответы по всем 16 карточкам диалога");
 assert.equal(user.results.strategy.responses.answers.length, CONTENT.strategy.questions.length, "Сохраняются ответы по всем вопросам стратегии");
+assert.equal(user.results.values.responses.answers.length, CONTENT.values.domains.length, "Сохраняются точные ответы по всем 12 контекстным вопросам ценностей");
+assert.equal(user.results.values.responses.optionOrders.length, CONTENT.values.domains.length, "Сохраняется перемешанный порядок вариантов каждого вопроса ценностей");
+assert.ok(user.results.values.responses.answers.every((a) => a && a.answer && a.tag), "Каждый ответ ценностей сохраняет свой текст и семантический тег");
 assert.equal(user.wishes.goals.length, 3, "Сохранены 3 цели");
 assert.ok(user.wishes.quantum.includes("изобилии"), "Сохранено квантовое желание");
 assert.ok(api.pollCount >= 100, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
