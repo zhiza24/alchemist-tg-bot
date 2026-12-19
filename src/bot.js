@@ -916,14 +916,7 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
   const g = user.gender || "f";
   const qs = CONTENT.strategy.questions;
   if (t.idx >= qs.length) {
-    // Сначала короткий ориентир
-    if (!t.shortShown) {
-      t.shortShown = true;
-      const res = scoreStrategy(t.answers, g);
-      const short = "✦ Твоя стратегия выбора\n\n" + cleanScores(res.lead || res.name || "") + "\n\nТы {прошел|прошла} через туман и мост. Сейчас — короткий ориентир, дальше встреча со Старцем у костра.".replace(/\{([^|}]*)\|([^}]*)\}/g, (_, m, w) => g === "f" ? w : m);
-      return editOrSend(api, chatId, msgId, short, ikb([[btn("К Старцу у костра →", "str:elder")]]));
-    }
-    // Потом Старец у костра
+    // Сразу Старец у костра (без промежуточного ориентира)
     if (!t.elderShown) {
       t.elderShown = true;
       const se = CONTENT.intro.strategyElder;
