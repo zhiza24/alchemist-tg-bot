@@ -2630,7 +2630,19 @@ async function handleUpdateCore(update, api, store) {
             const br = CONTENT.benefit.branches[nid];
             if (br) qQueue.push({ id: "need_" + nid + "_1", q: br.q, a: br.a, b: br.b, br });
           }
-          for (const cqItem of CONTENT.benefit.crossQuestions) qQueue.push(cqItem);
+          const benefitContent = CONTENT.benefit;
+          const selectedNeeds = t.primary
+            .map((id) => benefitContent.needs.find((n) => n.id === id))
+            .filter(Boolean)
+            .map((n) => n.name.toLowerCase());
+          const crossAlternative = benefitContent.crossQuestions[0];
+          qQueue.push({
+            ...crossAlternative,
+            q: crossAlternative.q.replace("{needs}", selectedNeeds.join(" и "))
+          });
+          qQueue.push(benefitContent.crossQuestions[1]);
+          const behavior = benefitContent.behaviorBySphere[t.sphereIdx] || benefitContent.behaviorBySphere[1];
+          qQueue.push({ ...behavior, id: "behavior", ma: "real_action", mb: "preparation_delay" });
           t.qQueue = qQueue;
           t.qIdx = 0;
           t.phase = "questions";
