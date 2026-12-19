@@ -261,6 +261,11 @@ assert.equal(user.results.strategy.responses.answers.length, CONTENT.strategy.qu
 assert.equal(user.wishes.goals.length, 3, "Сохранены 3 цели");
 assert.ok(user.wishes.quantum.includes("изобилии"), "Сохранено квантовое желание");
 assert.ok(api.pollCount >= 100, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
+const fullValueOptionsMessage = api.log.find((m) => m.kind === "send" && m.text.includes("Активно увеличивать доход, брать на себя больше задач и ответственности."));
+assert.ok(fullValueOptionsMessage, "Длинный вариант ценностей должен показываться полностью отдельным сообщением");
+assert.ok(api.deletedIds.includes(fullValueOptionsMessage.id), "Полный список вариантов удаляется после ответа на опрос");
+const longStrategyPoll = api.log.find((m) => m.kind === "poll" && m.question && m.question.includes("На середине пути налетает ветер"));
+assert.ok(longStrategyPoll && longStrategyPoll.options.every((x, i) => x === String(i + 1)), "Для длинных вариантов стратегии опрос использует номера, а полный текст остается выше");
 assert.ok(api.deletedIds.length >= 100, "Отвеченные опросы автоматически удаляются (" + api.deletedIds.length + ")");
 assert.ok(api.editCount >= 30, "Кнопочные экраны обновляют сообщения на месте (" + api.editCount + ")");
 console.log("✓ Этап 1 пройден целиком: " + Object.keys(user.results).length + " блоков в таблице, " + api.pollCount + " нативных опросов, " + api.deletedIds.length + " автоудалений, " + api.editCount + " обновлений на месте");
