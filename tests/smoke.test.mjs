@@ -193,7 +193,7 @@ for (let s = 0; s < 8; s++) {
 }
 await click("st:next"); // dialog intro
 await click("dl:start");
-for (let i = 0; i < 5; i++) {
+for (let i = 0; i < CONTENT.dialog.cards.length; i++) {
   await answerPoll(0);
   await click("dl:next");
 }
@@ -213,12 +213,16 @@ for (let i = 0; i < 24; i++) {
 }
 await click("st:next"); // values intro (фото-заставка)
 await click("vl:start");
+assert.deepEqual(api.lastInline.flat().map((b) => b.callback_data), CONTENT.values.spheres.map((s, i) => "vl:sp:" + i), "В Системе ценностей доступны все 12 сфер");
 await click("vl:sp:0");
 await click("vl:gl:0");
+assert.ok(api.lastPoll.question.includes("Какой способ двигаться к результату в сфере «деньги и материальная устойчивость» тебе ближе?"), "Вопросы ценностей должны подстраиваться под выбранную сферу");
 for (let i = 0; i < 12; i++) await answerPoll(0);
+assert.ok(api.lastPoll.question.includes("в сфере «деньги и материальная устойчивость»"), "Вопросы реальных решений должны подставлять выбранную сферу");
 for (let i = 0; i < 3; i++) await answerPoll(0);
 await click("st:next"); // benefit intro (фото-заставка)
 await click("bf:start");
+assert.deepEqual(api.lastInline.flat().map((b) => b.callback_data), CONTENT.benefit.spheres.map((s, i) => "bf:sp:" + i), "Во Вторичных выгодах доступны все 11 сфер");
 await click("bf:sp:0");
 await click("bf:gl:0");
 assert.ok(api.lastInline.every((row) => row.length === 1), "Вторичные выгоды: потребности должны идти по 1 кнопке в ряд без обрезки");
@@ -227,8 +231,14 @@ await click("bf:nd:freedom");
 assert.ok(api.lastInline.some((r) => r[0].text.startsWith("🟢 ")), "Выбранные потребности отмечаются зеленым кружочком");
 await click("bf:nd:safety");
 await click("bf:nd_go");
-// 2 primary needs * 2 branch Qs + 3 cross Qs = 7 native polls
-for (let i = 0; i < 7; i++) await answerPoll(0);
+// 2 selected needs * 2 branch questions + 2 shared checks + sphere-specific action question.
+for (let i = 0; i < 4; i++) await answerPoll(0);
+assert.ok(api.lastPoll.question.includes("другой путь, который может дать тебе свобода и безопасность"), "Проверка альтернативы должна учитывать выбранные потребности");
+await answerPoll(0);
+assert.ok(api.lastPoll.question.includes("вместе с ним появились новые решения"), "Следом идет проверка цены перемен");
+await answerPoll(0);
+assert.ok(api.lastPoll.question.includes("реальную возможность улучшить жилищные условия"), "Последний вопрос должен учитывать выбранную сферу");
+await answerPoll(0);
 await click("st:next"); // point_a_summary
 await click("st:done_pa"); // point_b_intro
 await click("st:done_pbi"); // wish
@@ -245,9 +255,22 @@ await click("as:done"); // stage1_done (synthesis)
 let user = await store.get(UID);
 assert.equal(user.completedSteps.length, STAGE1_STEPS.length - 1, "Пройдены все шаги Этапа 1 до перехода в Этап 2");
 assert.ok(Object.keys(user.results).length >= 10, "Собрана накопительная таблица результатов");
+for (const id of ["strategy", "childhood", "wheel_init", "wheel_real", "dialog", "bg16", "betray", "values", "benefit"]) {
+  assert.ok(user.results[id] && user.results[id].responses, "Не сохранены ответы игрока для " + id);
+}
+assert.equal(user.results.dialog.responses.answers.length, CONTENT.dialog.cards.length, "Сохраняются ответы по всем 16 карточкам диалога");
+assert.equal(user.results.strategy.responses.answers.length, CONTENT.strategy.questions.length, "Сохраняются ответы по всем вопросам стратегии");
+assert.equal(user.results.values.responses.answers.length, CONTENT.values.domains.length, "Сохраняются точные ответы по всем 12 контекстным вопросам ценностей");
+assert.equal(user.results.values.responses.optionOrders.length, CONTENT.values.domains.length, "Сохраняется перемешанный порядок вариантов каждого вопроса ценностей");
+assert.ok(user.results.values.responses.answers.every((a) => a && a.answer && a.tag), "Каждый ответ ценностей сохраняет свой текст и семантический тег");
 assert.equal(user.wishes.goals.length, 3, "Сохранены 3 цели");
 assert.ok(user.wishes.quantum.includes("изобилии"), "Сохранено квантовое желание");
 assert.ok(api.pollCount >= 100, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
+const fullStrategyOptionsMessage = api.log.find((m) => m.kind === "send" && m.text.includes("Меняю способ движения: поворачиваюсь боком к ветру, крепко держусь за обе веревки и продвигаюсь небольшими шагами."));
+assert.ok(fullStrategyOptionsMessage, "Длинный вариант стратегии должен показываться полностью отдельным сообщением");
+assert.ok(api.deletedIds.includes(fullStrategyOptionsMessage.id), "Полный список вариантов удаляется после ответа на опрос");
+const longStrategyPoll = api.log.find((m) => m.kind === "poll" && m.question && m.question.includes("На середине пути налетает ветер"));
+assert.ok(longStrategyPoll && longStrategyPoll.options.every((x, i) => x === String(i + 1)), "Для длинных вариантов стратегии опрос использует номера, а полный текст остается выше");
 assert.ok(api.deletedIds.length >= 100, "Отвеченные опросы автоматически удаляются (" + api.deletedIds.length + ")");
 assert.ok(api.editCount >= 30, "Кнопочные экраны обновляют сообщения на месте (" + api.editCount + ")");
 console.log("✓ Этап 1 пройден целиком: " + Object.keys(user.results).length + " блоков в таблице, " + api.pollCount + " нативных опросов, " + api.deletedIds.length + " автоудалений, " + api.editCount + " обновлений на месте");
@@ -795,7 +818,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c6("st:next"); // dialog intro
   assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_fire.jpg") && last6().kind === "send" && cbs(last6()).includes("dl:start"), "Диалог должен начинаться с фото-заставки Старца у костра");
   await c6("dl:start");
-  for (let i = 0; i < 5; i++) { await p6(0); await c6("dl:next"); }
+  for (let i = 0; i < CONTENT.dialog.cards.length; i++) { await p6(0); await c6("dl:next"); }
   await c6("st:next");
   await c6("bg:start");
   for (let i = 0; i < 21; i++) await p6(i % 8);
