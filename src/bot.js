@@ -2625,11 +2625,25 @@ async function handleUpdateCore(update, api, store) {
         const [, , dStr, choice] = data.split(":");
         const t = user.activeTest;
         if (t && t.id === "values" && t.phase === "domains" && Number(dStr) === t.dIdx) {
+          const choiceIndex = ({ a: 0, b: 1, c: 2 })[choice];
           const d = CONTENT.values.domains[t.dIdx];
-          const tag = choice === "a" ? (d.va || d.n) : choice === "b" ? (d.vb || d.n) : (d.vc || d.n);
-          t.tags.push(tag);
-          t.dIdx += 1;
-          await renderValuesStep(api, chatId, user, msgId);
+          const tags = CONTENT.values.choiceTags[t.dIdx] || CONTENT.values.choiceTags[0];
+          const tag = tags[choiceIndex];
+          const target = CONTENT.values.sphereOptionTexts[t.sphereIdx] || CONTENT.values.sphereOptionTexts[0];
+          const answer = target[tag];
+          if (tag && answer) {
+            t.tags.push(tag);
+            if (!Array.isArray(t.answers)) t.answers = [];
+            t.answers[t.dIdx] = {
+              sphere: CONTENT.values.spheres[t.sphereIdx].name,
+              choice: choiceIndex,
+              answer,
+              value: d[["va", "vb", "vc"][choiceIndex]],
+              tag
+            };
+            t.dIdx += 1;
+            await renderValuesStep(api, chatId, user, msgId);
+          }
         }
       } else if (data.startsWith("vl:ev:")) {
         const [, , eStr, code] = data.split(":");
