@@ -1263,7 +1263,10 @@ async function renderValuesStep(api, chatId, user, msgId) {
       return sendLongResult(api, chatId, msgId, "✦ Итог: Система ценностей\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
     }
     const ev = V.evidence[t.eIdx];
-    const qText = "Система ценностей · Реальные решения (" + (t.eIdx + 1) + " из " + V.evidence.length + ")\n\n" + genderize(ev.question, g);
+    const sphereName = (V.spheres[t.sphereIdx] && V.spheres[t.sphereIdx].name || "").toLowerCase();
+    const evidenceQuestion = String(ev.question || "").replace("{sphere}", sphereName);
+    const qText = "Система ценностей · Реальные решения (" + (t.eIdx + 1) + " из " + V.evidence.length + ")\n\n" +
+      genderize(evidenceQuestion, g) + (ev.sub ? "\n" + genderize(ev.sub, g) : "");
     const opts = ev.choices.map((c) => genderize(c.label, g));
     const codes = ev.choices.map((c) => c.code);
     return sendTestPoll(api, chatId, user, qText, opts, { testId: "values", phase: "evidence", eIdx: t.eIdx, codes });
