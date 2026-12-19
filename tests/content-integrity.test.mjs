@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { CONTENT } from "../src/content.js";
 import { buildPersonalSynthesis } from "../src/scoring.js";
+import { FileUserStore } from "../src/storage.js";
 
 // Main-game content integrity: every sphere present in the source game must be reachable.
 assert.equal(CONTENT.values.spheres.length, 12, "Система ценностей: должны быть доступны все 12 сфер");
@@ -75,3 +79,22 @@ for (const id of ["hero", "cards", "strategy", "childhood", "wheel_init", "wheel
 assert.ok(summary.includes("Первая цель"), "Персональный разбор не включил выбранную цель");
 assert.ok(summary.includes("Мое квантовое желание"), "Персональный разбор не включил квантовое желание");
 assert.ok(summary.includes("Цели ближайшего пути"), "Формулировка целей должна поддерживать выбор от одной до трех");
+
+const tempDir = mkdtempSync(path.join(os.tmpdir(), "alchemist-user-store-"));
+try {
+  const firstStore = new FileUserStore(tempDir);
+  const savedUser = await firstStore.get("test-player-1");
+  savedUser.results.strategy = {
+    full: "Индивидуальная расшифровка",
+    responses: { id: "strategy", answers: ["act", "obs", "cre"] }
+  };
+  await firstStore.save("test-player-1", savedUser);
+
+  // A new store instance simulates a process restart while retaining the same disk.
+  const restartedStore = new FileUserStore(tempDir);
+  const restoredUser = await restartedStore.get("test-player-1");
+  assert.deepEqual(restoredUser.results.strategy.responses.answers, ["act", "obs", "cre"]);
+  assert.equal(restoredUser.results.strategy.full, "Индивидуальная расшифровка");
+} finally {
+  rmSync(tempDir, { recursive: true, force: true });
+}
