@@ -1213,7 +1213,7 @@ async function renderValuesStep(api, chatId, user, msgId) {
   const V = CONTENT.values;
 
   if (t.phase === "sphere") {
-    const rows = V.spheres.slice(0, 8).map((s, i) => [btn(s.name, "vl:sp:" + i)]);
+    const rows = V.spheres.map((s, i) => [btn(s.name, "vl:sp:" + i)]);
     return editOrSend(api, chatId, msgId, "Точка А · Система ценностей\n\n" + V.intro + "\n\nВыбери сферу, которая сейчас для тебя важнее всего:", ikb(rows));
   }
   if (t.phase === "goal") {
@@ -1270,7 +1270,7 @@ async function renderBenefitStep(api, chatId, user, msgId) {
   const B = CONTENT.benefit;
 
   if (t.phase === "sphere") {
-    const rows = B.spheres.slice(0, 8).map((s, i) => [btn(s.name, "bf:sp:" + i)]);
+    const rows = B.spheres.map((s, i) => [btn(s.name, "bf:sp:" + i)]);
     return editOrSend(api, chatId, msgId, "Точка А · Вторичные выгоды\n\n" + B.intro + "\n\nВыбери сферу для исследования:", ikb(rows));
   }
   if (t.phase === "goal") {
