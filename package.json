@@ -5,7 +5,7 @@
   "description": "Путь современного Алхимика + 12 недель Алхимика (Telegram-бот)",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node tests/smoke.test.mjs && node tests/back.test.mjs && node tests/diary.test.mjs && node tests/overlay.test.mjs && node tests/polls.test.mjs"
+    "test": "node tests/smoke.test.mjs && node tests/back.test.mjs && node tests/diary.test.mjs && node tests/overlay.test.mjs && node tests/polls.test.mjs && node tests/content-integrity.test.mjs"
   },
   "engines": {
     "node": ">=20.0.0"
