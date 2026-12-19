@@ -1256,16 +1256,28 @@ async function renderValuesStep(api, chatId, user, msgId) {
       t.eIdx = 0;
       return renderValuesStep(api, chatId, user, msgId);
     }
-    const d = V.domains[t.dIdx];
-    const opts = [
-      { k: "a", text: d.a, tag: d.ta || d.aTag || d.ka || "a" },
-      { k: "b", text: d.b, tag: d.tb || d.bTag || d.kb || "b" }
-    ];
-    if (d.c) opts.push({ k: "c", text: d.c, tag: d.tc || d.cTag || d.kc || "c" });
-    const qText = "Система ценностей · " + (t.dIdx + 1) + " из " + V.domains.length + "\n" + d.n + "\n\n" + genderize(d.q, g);
-    const pollOpts = opts.map((o) => genderize(o.text, g));
-    const keys = opts.map((o) => o.k);
-    return sendTestPoll(api, chatId, user, qText, pollOpts, { testId: "values", phase: "domains", dIdx: t.dIdx, keys });
+    const sphereName = (V.spheres[t.sphereIdx] && V.spheres[t.sphereIdx].name || "").toLowerCase();
+    const frame = V.questionFrames[t.dIdx] || V.questionFrames[0];
+    const qText = "Система ценностей · " + (t.dIdx + 1) + " из " + V.domains.length + "\n\n" +
+      frame.replace("{sphere}", sphereName) +
+      "\n\nВыбери вариант, который ближе твоему реальному укладу жизни именно в этой сфере.";
+    const tags = V.choiceTags[t.dIdx] || V.choiceTags[0];
+    const target = V.sphereOptionTexts[t.sphereIdx] || V.sphereOptionTexts[0];
+    const answers = tags.map((tag) => target[tag]);
+    if (!Array.isArray(t.optionOrders)) t.optionOrders = [];
+    let order = t.optionOrders[t.dIdx];
+    if (!Array.isArray(order) || order.length !== 3) {
+      order = [0, 1, 2];
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      t.optionOrders[t.dIdx] = order;
+    }
+    const pollOpts = order.map((choice) => genderize(answers[choice], g));
+    return sendTestPoll(api, chatId, user, qText, pollOpts, {
+      testId: "values", phase: "domains", dIdx: t.dIdx, choiceIndexes: order
+    });
   }
   if (t.phase === "evidence") {
     if (t.eIdx >= V.evidence.length) {
@@ -2143,13 +2155,27 @@ async function handleUpdateCore(update, api, store) {
         }
       } else if (ap.testId === "values" && t && t.id === "values") {
         if (ap.phase === "domains" && t.phase === "domains" && t.dIdx === ap.dIdx) {
-          const choice = ap.keys && ap.keys[chosen];
-          if (choice) {
+          const choiceIndex = ap.choiceIndexes ? ap.choiceIndexes[chosen] : chosen;
+          if (choiceIndex !== undefined && choiceIndex !== null) {
             const d = CONTENT.values.domains[t.dIdx];
-            const tag = choice === "a" ? (d.va || d.n) : choice === "b" ? (d.vb || d.n) : (d.vc || d.n);
-            t.tags.push(tag);
-            t.dIdx += 1;
-            await renderValuesStep(api, userId, user, null);
+            const tags = CONTENT.values.choiceTags[t.dIdx] || CONTENT.values.choiceTags[0];
+            const tag = tags[choiceIndex];
+            const target = CONTENT.values.sphereOptionTexts[t.sphereIdx] || CONTENT.values.sphereOptionTexts[0];
+            const answer = target[tag];
+            const value = d[["va", "vb", "vc"][choiceIndex]];
+            if (tag && answer) {
+              t.tags.push(tag);
+              if (!Array.isArray(t.answers)) t.answers = [];
+              t.answers[t.dIdx] = {
+                sphere: CONTENT.values.spheres[t.sphereIdx].name,
+                choice: choiceIndex,
+                answer,
+                value,
+                tag
+              };
+              t.dIdx += 1;
+              await renderValuesStep(api, userId, user, null);
+            }
           }
         } else if (ap.phase === "evidence" && t.phase === "evidence" && t.eIdx === ap.eIdx) {
           const code = ap.codes && ap.codes[chosen];
@@ -2574,7 +2600,7 @@ async function handleUpdateCore(update, api, store) {
       else if (data === "vl:start") {
         const step = STAGE1_STEPS[user.stepIndex];
         if (!user.stage2.active && step && step.id === "values") {
-          if (!user.activeTest || user.activeTest.id !== "values") user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", dIdx: 0, tags: [], eIdx: 0, evidence: {} };
+          if (!user.activeTest || user.activeTest.id !== "values") user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", goalBranch: 0, dIdx: 0, tags: [], answers: [], optionOrders: [], eIdx: 0, evidence: {} };
           user.activeTest.started = true;
           await renderValuesStep(api, chatId, user, null);
         }
@@ -2589,7 +2615,8 @@ async function handleUpdateCore(update, api, store) {
         const t = user.activeTest;
         if (t && t.id === "values") {
           const goals = CONTENT.values.goals[t.sphereIdx] || CONTENT.values.goals[0] || ["Цель"];
-          t.goal = goals[Number(data.split(":")[2])] || goals[0];
+          t.goalBranch = Number(data.split(":")[2]);
+          t.goal = goals[t.goalBranch] || goals[0];
           t.phase = "domains";
           t.dIdx = 0;
           await renderValuesStep(api, chatId, user, msgId);
