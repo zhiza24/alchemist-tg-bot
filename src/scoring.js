@@ -753,24 +753,44 @@ export function scoreBenefit(state, gender = "f") {
 export function buildPersonalSynthesis(user) {
   const g = user.gender || "f";
   const r = user.results || {};
-  const lines = [];
-  lines.push("✦ ТВОЙ ПЕРСОНАЛЬНЫЙ РАЗБОР");
-  lines.push("");
-  if (r.hero) lines.push("1. Природа героя: " + r.hero.lead);
-  if (r.strategy) lines.push("2. Стратегия выбора: " + r.strategy.lead);
-  if (r.bg16) lines.push("3. Фоновое состояние: " + r.bg16.lead);
-  if (r.betray) lines.push("4. Тень и опора: " + r.betray.lead);
-  if (r.values) lines.push("5. Ценности: " + r.values.lead);
-  if (r.benefit) lines.push("6. Вторичные выгоды: " + r.benefit.lead);
-  if (user.wishes && user.wishes.quantum) {
+  const lines = ["✦ ТВОЙ ПЕРСОНАЛЬНЫЙ РАЗБОР", ""];
+
+  // Include every completed research block from the main game.
+  // Each line is built from this player's saved result, never from a generic profile.
+  const blocks = [
+    ["hero", "Природа героя"],
+    ["cards", "Выбранная дорога"],
+    ["strategy", "Стратегия выбора"],
+    ["childhood", "Истории одного детства"],
+    ["wheel_init", "Колесо жизненного баланса · по ощущениям"],
+    ["wheel_real", "Колесо жизненного баланса · по ответам"],
+    ["dialog", "Кто сейчас выбирает"],
+    ["bg16", "Ведущее фоновое состояние"],
+    ["betray", "Круг тени и опоры"],
+    ["values", "Система ценностей"],
+    ["benefit", "Вторичные выгоды"]
+  ];
+  let number = 0;
+  for (const [id, title] of blocks) {
+    const item = r[id];
+    if (!item) continue;
+    number += 1;
+    lines.push(number + ". " + title);
+    if (item.lead) lines.push(item.lead);
+    if (item.strong) lines.push("Твоя опора: " + item.strong);
+    if (item.attention) lines.push("На что обратить внимание: " + item.attention);
     lines.push("");
+  }
+
+  if (user.wishes && user.wishes.quantum) {
     lines.push("✦ Квантовое желание: «" + user.wishes.quantum + "»");
+    lines.push("");
   }
   if (user.wishes && user.wishes.goals && user.wishes.goals.length) {
-    lines.push("✦ Три цели ближайшего пути:");
+    lines.push("✦ Цели ближайшего пути:");
     user.wishes.goals.forEach((goal, i) => lines.push("  " + (i + 1) + ". " + goal));
+    lines.push("");
   }
-  lines.push("");
   lines.push(genderize(
     "Главный ориентир на следующие 12 недель: опираться на свои сильные стороны, замечать привычный автоматизм без самокритики и делать один посильный шаг по формуле «Выбираю — Делаю — Сделано».",
     g
