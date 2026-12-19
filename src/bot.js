@@ -664,7 +664,25 @@ async function clearActivePoll(api, chatId, user) {
 
 async function sendTestPoll(api, chatId, user, question, options, meta, extra = {}) {
   await clearActivePoll(api, chatId, user);
-  const res = await api.sendPoll(chatId, question, options, extra);
+  const fullOptions = (options || []).map((option) => String(option ?? ""));
+  const hasLongOption = fullOptions.some((option) => option.length > 100);
+  const hasLongQuestion = String(question || "").length > 300;
+  let pollQuestion = question;
+  let pollOptions = fullOptions;
+
+  // Telegram limits a poll option to 100 characters. Keep the author's full
+  // wording in a message immediately above the poll and use numbered choices.
+  if (hasLongOption || hasLongQuestion) {
+    const parts = [];
+    if (hasLongQuestion) parts.push(String(question));
+    parts.push("Варианты ответа:");
+    parts.push(fullOptions.map((option, index) => (index + 1) + ". " + option).join("\n\n"));
+    await api.sendMessage(chatId, parts.join("\n\n"));
+    if (hasLongQuestion) pollQuestion = "Выбери вариант ответа из списка выше.";
+    pollOptions = fullOptions.map((_, index) => String(index + 1));
+  }
+
+  const res = await api.sendPoll(chatId, pollQuestion, pollOptions, extra);
   if (res && res.poll && res.poll.id) {
     user.activePoll = {
       pollId: String(res.poll.id),
