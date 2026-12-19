@@ -515,21 +515,33 @@ export function scoreBetray(answers, gender = "f") {
 }
 
 export function scoreValues(state, gender = "f") {
-  const counts = {};
-  for (const tag of state.tags || []) {
-    if (!tag) continue;
-    counts[tag] = (counts[tag] || 0) + 1;
-  }
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const names = top.map(([k]) => CONTENT.values.valueNames[k] || k);
   const sphereObj = CONTENT.values.spheres[state.sphereIdx] || CONTENT.values.spheres[0];
-  // Полная «Карта твоей системы ценностей» как на values-main.html.
-  const CHOICE_TAGS = [
+  const doms = CONTENT.values.domains;
+  const CHOICE_TAGS = CONTENT.values.choiceTags || [
     ["achievement", "autonomy", "security"], ["mastery", "autonomy", "security"], ["connection", "autonomy", "security"],
     ["connection", "autonomy", "security"], ["connection", "authenticity", "security"], ["security", "novelty", "security"],
     ["autonomy", "connection", "security"], ["mastery", "novelty", "security"], ["authenticity", "contribution", "recovery"],
     ["recovery", "novelty", "security"], ["integrity", "recognition", "security"], ["legacy", "contribution", "security"]
   ];
+  // New runs store semantic tags and the exact sphere-specific wording.
+  // Older in-progress runs stored the legacy va/vb/vc labels; map those safely.
+  const normalizedTags = (state.tags || []).map((tag, i) => {
+    if (CONTENT.values.valueNames[tag]) return tag;
+    const d = doms[i];
+    if (!d) return null;
+    if (tag === d.va) return CHOICE_TAGS[i][0];
+    if (tag === d.vb) return CHOICE_TAGS[i][1];
+    if (tag === d.vc) return CHOICE_TAGS[i][2];
+    return null;
+  });
+  const counts = {};
+  for (const tag of normalizedTags) {
+    if (!tag) continue;
+    counts[tag] = (counts[tag] || 0) + 1;
+  }
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const names = top.map(([k]) => CONTENT.values.valueNames[k] || k);
+  // Полная «Карта твоей системы ценностей» как на values-main.html.
   const GOAL_TAGS = [
     [["achievement"], ["security"], ["autonomy"]], [["mastery"], ["achievement"], ["autonomy"]], [["connection"], ["connection", "security"], ["autonomy"]],
     [["connection"], ["autonomy"], ["connection"]], [["connection"], ["connection"], ["authenticity"]], [["security"], ["mastery"], ["recovery"]],
@@ -549,15 +561,6 @@ export function scoreValues(state, gender = "f") {
     "authenticity|connection": "Самовыражение может ограничиваться стремлением сохранить принятие и не создавать напряжение в отношениях."
   };
   const VN = CONTENT.values.valueNames;
-  const doms = CONTENT.values.domains;
-  const tagOf = (i, label) => {
-    const d = doms[i];
-    if (!d) return null;
-    if (label === d.va) return CHOICE_TAGS[i][0];
-    if (label === d.vb) return CHOICE_TAGS[i][1];
-    if (label === d.vc) return CHOICE_TAGS[i][2];
-    return null;
-  };
   const textOf = (i, label) => {
     const d = doms[i];
     if (!d) return label;
@@ -568,10 +571,12 @@ export function scoreValues(state, gender = "f") {
   };
   const goalDomain = Math.min(state.sphereIdx || 0, doms.length - 1);
   const goalsList = CONTENT.values.goals[state.sphereIdx] || [];
-  let goalBranch = goalsList.indexOf(state.goal);
-  if (goalBranch < 0) goalBranch = 0;
+  let goalBranch = Number.isInteger(state.goalBranch) ? state.goalBranch : goalsList.indexOf(state.goal);
+  if (goalBranch < 0 || goalBranch >= goalsList.length) goalBranch = 0;
   const goalTags = (GOAL_TAGS[goalDomain] || [])[goalBranch] || [];
-  const ansRows = (state.tags || []).map((label, i) => ({ i, label, tag: tagOf(i, label) }));
+  const ansRows = Array.isArray(state.answers) && state.answers.length
+    ? state.answers.map((answer, i) => ({ i, label: answer && answer.answer || "", tag: answer && answer.tag || normalizedTags[i] }))
+    : (state.tags || []).map((label, i) => ({ i, label: textOf(i, label), tag: normalizedTags[i] }));
   const innerCounts = {};
   for (const r of ansRows) {
     if (r.i === goalDomain || !r.tag) continue;
