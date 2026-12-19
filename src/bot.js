@@ -1219,13 +1219,18 @@ async function renderBetrayQuestion(api, chatId, user, msgId) {
   const txt = [
     "Круг тени и опоры · " + (t.idx + 1) + " из " + qs.length,
     "",
-    genderize(q.prompt, g),
-    "",
-    "1. " + genderize(opt1.text, g),
-    "",
-    "2. " + genderize(opt2.text, g)
+    genderize(q.prompt, g)
   ].join("\n");
-  return editOrSend(api, chatId, msgId, txt, ikb([[btn("← 1", "bt:" + t.idx + ":" + opt1.side), btn("Иногда", "bt:" + t.idx + ":mid"), btn("2 →", "bt:" + t.idx + ":" + opt2.side)]]));
+  const kb = ikb([
+    [btn("○ " + genderize(opt1.text, g).slice(0, 50), "bt:" + t.idx + ":" + opt1.side)],
+    [btn("○ " + genderize(opt2.text, g).slice(0, 50), "bt:" + t.idx + ":" + opt2.side)],
+    [btn("○ Иногда", "bt:" + t.idx + ":mid")]
+  ]);
+  // Новое сообщение, чтобы вопрос был виден с начала
+  if (msgId && typeof api.deleteMessage === "function") {
+    try { await api.deleteMessage(chatId, msgId); } catch (e) {}
+  }
+  return api.sendMessage(chatId, txt, { reply_markup: kb });
 }
 
 // ---------- VALUES ----------
