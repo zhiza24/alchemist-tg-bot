@@ -1716,7 +1716,7 @@ async function showWishesMenu(api, chatId, user) {
   lines.push("Квантовое желание: " + (w.quantum ? "«" + w.quantum + "»" : "откроется на шаге «Небо желаний»"));
   lines.push("");
   if (w.goals && w.goals.length) {
-    lines.push("Три цели ближайшего пути:");
+    lines.push("Цели ближайшего пути:");
     w.goals.forEach((g, i) => lines.push((i + 1) + ". " + g));
   } else {
     lines.push("Цели пока не выбраны — они появятся на шаге «Небо желаний».");
