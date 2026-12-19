@@ -1216,21 +1216,19 @@ async function renderBetrayQuestion(api, chatId, user, msgId) {
   const flip = t.idx % 2 === 1;
   const opt1 = flip ? { side: "sp", text: q.supportOption } : { side: "sh", text: q.shadowOption };
   const opt2 = flip ? { side: "sh", text: q.shadowOption } : { side: "sp", text: q.supportOption };
-  const txt = [
-    "Круг тени и опоры · " + (t.idx + 1) + " из " + qs.length,
-    "",
-    genderize(q.prompt, g)
-  ].join("\n");
-  const kb = ikb([
-    [btn("○ " + genderize(opt1.text, g).slice(0, 50), "bt:" + t.idx + ":" + opt1.side)],
-    [btn("○ " + genderize(opt2.text, g).slice(0, 50), "bt:" + t.idx + ":" + opt2.side)],
-    [btn("○ Иногда", "bt:" + t.idx + ":mid")]
-  ]);
-  // Новое сообщение, чтобы вопрос был виден с начала
+  const qTitle = "Круг тени и опоры · " + (t.idx + 1) + " из " + qs.length + "\n\n" + genderize(q.prompt, g);
+  const optTexts = [
+    genderize(opt1.text, g),
+    genderize(opt2.text, g),
+    "Иногда"
+  ];
+  // Обрезаем до 100 символов, чтобы влезло в опрос Telegram
+  const pollOpts = optTexts.map(t => t.length > 100 ? t.slice(0, 97) + "..." : t);
+  const codes = [opt1.side, opt2.side, "mid"];
   if (msgId && typeof api.deleteMessage === "function") {
     try { await api.deleteMessage(chatId, msgId); } catch (e) {}
   }
-  return api.sendMessage(chatId, txt, { reply_markup: kb });
+  return sendTestPoll(api, chatId, user, qTitle, pollOpts, { testId: "betray", idx: t.idx, codes });
 }
 
 // ---------- VALUES ----------
@@ -2101,6 +2099,13 @@ async function handleUpdateCore(update, api, store) {
           t.answers.push(code);
           t.idx += 1;
           await renderStrategyQuestion(api, userId, user, null);
+        }
+      } else if (ap.testId === "betray" && t && t.id === "betray" && t.idx === ap.idx) {
+        const code = ap.codes && ap.codes[chosen];
+        if (code) {
+          t.answers.push(code);
+          t.idx += 1;
+          await renderBetrayQuestion(api, userId, user, null);
         }
       } else if (ap.testId === "childhood" && t && t.id === "childhood" && t.idx === ap.idx) {
         const code = ap.codes && ap.codes[chosen];
