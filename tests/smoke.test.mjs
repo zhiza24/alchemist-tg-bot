@@ -247,6 +247,11 @@ await click("as:done"); // stage1_done (synthesis)
 let user = await store.get(UID);
 assert.equal(user.completedSteps.length, STAGE1_STEPS.length - 1, "Пройдены все шаги Этапа 1 до перехода в Этап 2");
 assert.ok(Object.keys(user.results).length >= 10, "Собрана накопительная таблица результатов");
+for (const id of ["strategy", "childhood", "wheel_init", "wheel_real", "dialog", "bg16", "betray", "values", "benefit"]) {
+  assert.ok(user.results[id] && user.results[id].responses, "Не сохранены ответы игрока для " + id);
+}
+assert.equal(user.results.dialog.responses.answers.length, CONTENT.dialog.cards.length, "Сохраняются ответы по всем 16 карточкам диалога");
+assert.equal(user.results.strategy.responses.answers.length, CONTENT.strategy.questions.length, "Сохраняются ответы по всем вопросам стратегии");
 assert.equal(user.wishes.goals.length, 3, "Сохранены 3 цели");
 assert.ok(user.wishes.quantum.includes("изобилии"), "Сохранено квантовое желание");
 assert.ok(api.pollCount >= 100, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
