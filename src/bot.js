@@ -286,6 +286,12 @@ function cleanScores(text) {
 }
 
 function saveResult(user, id, block) {
+  // Keep the exact player's completed test state alongside its interpretation.
+  // This preserves answer order and context for later re-analysis without asking
+  // the player to repeat a completed test.
+  const responses = user.activeTest && user.activeTest.id === id
+    ? structuredClone(user.activeTest)
+    : null;
   user.results[id] = {
     id,
     point: block.point,
@@ -295,6 +301,7 @@ function saveResult(user, id, block) {
     attention: cleanScores(noYo(block.attention || "")),
     full: cleanScores(noYo(block.full || "")),
     raw: block.raw || null,
+    responses,
     at: Date.now()
   };
 }
