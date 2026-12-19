@@ -16,6 +16,13 @@ assert.ok(CONTENT.values.goals.every((goals) => Array.isArray(goals) && goals.le
 assert.ok(CONTENT.benefit.spheres.every((s) => s.name && Array.isArray(s.goals) && s.goals.length > 0), "У каждой сферы вторичных выгод должны быть цели");
 assert.equal(CONTENT.benefit.crossQuestions.length, 2, "Вторичные выгоды: 2 общих проверочных вопроса");
 assert.equal(CONTENT.benefit.behaviorBySphere.length, 11, "Вторичные выгоды: отдельный вопрос о реальном действии для каждой сферы");
+assert.equal(CONTENT.benefit.needs.length, 14, "Вторичные выгоды: 14 исследуемых потребностей");
+assert.equal(Object.keys(CONTENT.benefit.branches).length, 14, "Для каждой потребности должна быть своя ветка вопросов");
+assert.ok(CONTENT.benefit.branches && Object.values(CONTENT.benefit.branches).every((q) => q.q && q.a && q.b && q.fa && q.fb), "Ветки вторичных выгод должны содержать основной вопрос и обе развилки");
+assert.ok(CONTENT.benefit.crossQuestions.every((q) => q.q && q.a && q.b), "Проверочные вопросы вторичных выгод должны иметь вопрос и оба ответа");
+assert.ok(CONTENT.benefit.behaviorBySphere.every((q) => q.q && q.a && q.b), "В каждой сфере должен быть полный вопрос о реальном действии");
+assert.ok(CONTENT.betray.questions.every((q) => q.prompt && q.shadowOption && q.supportOption), "Каждый вопрос круга тени и опоры должен содержать оба варианта ответа");
+assert.ok(CONTENT.dialog.cards.every((q) => q.t && (q.side === "ego" || q.side === "self")), "Все 16 карточек диалога должны иметь текст и сторону");
 
 // Question order and answer banks used by the main route.
 assert.equal(CONTENT.strategy.questions.length, 10, "Стратегия выбора: 10 вопросов");
