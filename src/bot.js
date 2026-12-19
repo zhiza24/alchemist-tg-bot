@@ -13,14 +13,12 @@ import {
   buildPersonalSynthesis
 } from "./scoring.js";
 import fs from "node:fs";
-import path from "node:path";
 import os from "node:os";
+import path from "node:path";
 import { renderPassportPdf, cleanupPdf, safeFileName } from "./passportPdf.js";
 import { buildHeroCaption, buildFullPassportText, buildPassportMenu, buildPassportSectionView, passportNeighbor } from "./passport.js";
 import { renderWheelPng } from "./wheelChart.js";
 import { spawn } from "node:child_process";
-import os from "node:os";
-import path from "node:path";
 
 async function renderBetrayProgress(chatId, filled, total) {
   const out = path.join(os.tmpdir(), "betray_" + chatId + "_" + Date.now() + ".png");
