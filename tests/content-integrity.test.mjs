@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { CONTENT } from "../src/content.js";
+
+// Main-game content integrity: every sphere present in the source game must be reachable.
+assert.equal(CONTENT.values.spheres.length, 12, "Система ценностей: должны быть доступны все 12 сфер");
+assert.equal(CONTENT.values.goals.length, 12, "Для каждой сферы ценностей должен быть список целей");
+assert.equal(CONTENT.values.domains.length, 12, "Система ценностей: должны быть доступны все 12 исследовательских доменов");
+assert.equal(CONTENT.benefit.spheres.length, 11, "Вторичные выгоды: должны быть доступны все 11 сфер");
+assert.ok(CONTENT.values.spheres.every((s, i) => s.id === i && s.name), "Сферы ценностей должны иметь последовательные ID и названия");
+assert.ok(CONTENT.values.goals.every((goals) => Array.isArray(goals) && goals.length > 0), "У каждой сферы ценностей должны быть цели");
+assert.ok(CONTENT.benefit.spheres.every((s) => s.name && Array.isArray(s.goals) && s.goals.length > 0), "У каждой сферы вторичных выгод должны быть цели");
+
+// Question order and answer banks used by the main route.
+assert.equal(CONTENT.strategy.questions.length, 10, "Стратегия выбора: 10 вопросов");
+assert.equal(CONTENT.childhood.stories.length, 8, "Истории одного детства: 8 историй");
+assert.equal(CONTENT.wheel.spheres.length, 8, "Колесо: 8 сфер");
+assert.ok(CONTENT.wheel.spheres.every((s) => s.questions.length === 3 && s.questions.every((q) => q.options.length === 5)), "Колесо: по 3 вопроса и 5 вариантов в каждой сфере");
+assert.equal(CONTENT.dialog.cards.length, 16, "Кто сейчас выбирает: 16 карточек");
+assert.equal(CONTENT.bg16.questions.length, 21, "Фоновое состояние: 21 основной вопрос");
+assert.equal(CONTENT.bg16.styleQuestions.length, 5, "Фоновое состояние: 5 вопросов о восстановлении");
+assert.equal(CONTENT.bg16.deepQuestions.length, 9, "Фоновое состояние: 9 уточняющих вопросов");
+assert.equal(CONTENT.betray.questions.length, 24, "Круг тени и опоры: 24 вопроса");
+assert.equal(CONTENT.values.domains.length, 12, "Ценности: 12 вопросов по сферам");
+assert.equal(CONTENT.values.evidence.length, 3, "Ценности: 3 вопроса о реальных решениях");
+
+for (const [name, questions, getOptions] of [
+  ["Стратегия", CONTENT.strategy.questions, (q) => q.a],
+  ["Детство", CONTENT.childhood.stories, (q) => q.options],
+  ["Колесо", CONTENT.wheel.spheres.flatMap((s) => s.questions), (q) => q.options],
+  ["Фоновое состояние", CONTENT.bg16.questions, (q) => q.options],
+  ["Уточнение фонового состояния", CONTENT.bg16.deepQuestions, (q) => q.options],
+  ["Ценности", CONTENT.values.domains, (q) => [q.a, q.b, q.c]],
+]) {
+  questions.forEach((q, i) => {
+    const prompt = q.q || q.text || q.question;
+    assert.ok(typeof prompt === "string" && prompt.trim(), name + ": пустой вопрос " + (i + 1));
+    const options = getOptions(q);
+    assert.ok(Array.isArray(options) && options.length >= 2, name + ": недостаточно вариантов в вопросе " + (i + 1));
+    assert.ok(options.every((x) => typeof x === "string" ? x.trim() : (x && (x.text || x.label))), name + ": пустой вариант ответа в вопросе " + (i + 1));
+  });
+}
+
+console.log("✓ Основные тесты: состав, количество сфер, порядок и заполненность вопросов/вариантов проверены");
