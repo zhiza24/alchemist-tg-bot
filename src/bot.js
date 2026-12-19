@@ -656,8 +656,9 @@ async function editOrSend(api, chatId, messageId, text, replyMarkup) {
 }
 
 async function clearActivePoll(api, chatId, user) {
-  if (user && user.activePoll && user.activePoll.msgId && typeof api.deleteMessage === "function") {
-    await api.deleteMessage(chatId, user.activePoll.msgId);
+  if (user && user.activePoll && typeof api.deleteMessage === "function") {
+    if (user.activePoll.msgId) await api.deleteMessage(chatId, user.activePoll.msgId);
+    if (user.activePoll.fullOptionsMsgId) await api.deleteMessage(chatId, user.activePoll.fullOptionsMsgId);
   }
   if (user) { user.activePoll = null; user.lastPoll = null; }
 }
@@ -669,6 +670,7 @@ async function sendTestPoll(api, chatId, user, question, options, meta, extra = 
   const hasLongQuestion = String(question || "").length > 300;
   let pollQuestion = question;
   let pollOptions = fullOptions;
+  let fullOptionsMsgId = null;
 
   // Telegram limits a poll option to 100 characters. Keep the author's full
   // wording in a message immediately above the poll and use numbered choices.
@@ -677,7 +679,8 @@ async function sendTestPoll(api, chatId, user, question, options, meta, extra = 
     if (hasLongQuestion) parts.push(String(question));
     parts.push("Варианты ответа:");
     parts.push(fullOptions.map((option, index) => (index + 1) + ". " + option).join("\n\n"));
-    await api.sendMessage(chatId, parts.join("\n\n"));
+    const fullOptionsMessage = await api.sendMessage(chatId, parts.join("\n\n"));
+    fullOptionsMsgId = fullOptionsMessage && fullOptionsMessage.message_id || null;
     if (hasLongQuestion) pollQuestion = "Выбери вариант ответа из списка выше.";
     pollOptions = fullOptions.map((_, index) => String(index + 1));
   }
@@ -687,6 +690,7 @@ async function sendTestPoll(api, chatId, user, question, options, meta, extra = 
     user.activePoll = {
       pollId: String(res.poll.id),
       msgId: res.message_id,
+      fullOptionsMsgId,
       ...meta
     };
     // Последний отправленный опрос: если запись activePoll потеряется, ответ все равно засчитается.
@@ -2075,8 +2079,9 @@ async function handleUpdateCore(update, api, store) {
       const oldMsgId = ap.msgId;
       user.activePoll = null;
       user.lastPoll = null;
-      if (oldMsgId && typeof api.deleteMessage === "function") {
-        await api.deleteMessage(userId, oldMsgId);
+      if (typeof api.deleteMessage === "function") {
+        if (oldMsgId) await api.deleteMessage(userId, oldMsgId);
+        if (ap.fullOptionsMsgId) await api.deleteMessage(userId, ap.fullOptionsMsgId);
       }
       const chosen = optionIds[0];
       const t = user.activeTest;
