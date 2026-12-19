@@ -668,32 +668,37 @@ async function sendTestPoll(api, chatId, user, question, options, meta, extra = 
   const fullOptions = (options || []).map((option) => String(option ?? ""));
   const hasLongOption = fullOptions.some((option) => option.length > 100);
   const hasLongQuestion = String(question || "").length > 300;
-  let pollQuestion = question;
-  let pollOptions = fullOptions;
-  let fullOptionsMsgId = null;
 
-  // Telegram limits a poll option to 100 characters. Keep the author's full
-  // wording in a message immediately above the poll and use numbered choices.
+  // Если варианты длинные — отправляем вопрос + полные варианты одним сообщением,
+  // а кнопки выбора сразу под ним (вместо опроса с цифрами).
   if (hasLongOption || hasLongQuestion) {
     const parts = [];
-    if (hasLongQuestion) parts.push(String(question));
-    parts.push("Варианты ответа:");
+    parts.push(String(question || ""));
+    parts.push("");
     parts.push(fullOptions.map((option, index) => (index + 1) + ". " + option).join("\n\n"));
-    const fullOptionsMessage = await api.sendMessage(chatId, parts.join("\n\n"));
-    fullOptionsMsgId = fullOptionsMessage && fullOptionsMessage.message_id || null;
-    if (hasLongQuestion) pollQuestion = "Выбери вариант ответа из списка выше.";
-    pollOptions = fullOptions.map((_, index) => String(index + 1));
+    const text = parts.join("\n");
+    const buttons = fullOptions.map((_, index) => [btn(String(index + 1), "pollopt:" + index)]);
+    const res = await api.sendMessage(chatId, text, { reply_markup: ikb(buttons) });
+    if (res && res.message_id) {
+      user.activePoll = {
+        msgId: res.message_id,
+        isButtonPoll: true,
+        options: fullOptions,
+        ...meta
+      };
+      user.lastPoll = { ...user.activePoll };
+    }
+    return res;
   }
 
-  const res = await api.sendPoll(chatId, pollQuestion, pollOptions, extra);
+  // Короткие варианты — обычный опрос
+  const res = await api.sendPoll(chatId, question, fullOptions, extra);
   if (res && res.poll && res.poll.id) {
     user.activePoll = {
       pollId: String(res.poll.id),
       msgId: res.message_id,
-      fullOptionsMsgId,
       ...meta
     };
-    // Последний отправленный опрос: если запись activePoll потеряется, ответ все равно засчитается.
     user.lastPoll = { ...user.activePoll };
   }
   return res;
@@ -2278,6 +2283,48 @@ async function handleUpdateCore(update, api, store) {
       }
 
       // Step transitions
+      if (data.startsWith("pollopt:")) {
+        const chosen = parseInt(data.slice("pollopt:".length), 10);
+        const ap = user.activePoll;
+        if (!ap || !ap.isButtonPoll) {
+          await api.answerCallbackQuery(cq.id);
+          return;
+        }
+        user.activePoll = null;
+        user.lastPoll = null;
+        if (typeof api.deleteMessage === "function" && ap.msgId) {
+          await api.deleteMessage(chatId, ap.msgId);
+        }
+        const t = user.activeTest;
+        if (ap.testId === "strategy" && t && t.id === "strategy" && t.idx === ap.idx) {
+          const code = ap.codes && ap.codes[chosen];
+          if (code) {
+            t.answers.push(code);
+            t.idx += 1;
+            await renderStrategyQuestion(api, chatId, user, null);
+          }
+        } else if (ap.testId === "childhood" && t && t.id === "childhood" && t.idx === ap.idx) {
+          const code = ap.codes && ap.codes[chosen];
+          if (code) {
+            t.answers.push(code);
+            t.idx += 1;
+            await renderChildhoodQuestion(api, chatId, user, null);
+          }
+        } else if (ap.testId === "wheel_real" && t && t.id === "wheel_real" && t.phase === "q" && t.sIdx === ap.sIdx && t.qIdx === ap.qIdx) {
+          const sc = ap.scores && ap.scores[chosen];
+          if (sc !== undefined) {
+            t.curRatings.push(Number(sc));
+            t.qIdx += 1;
+            if (t.qIdx >= CONTENT.wheel.spheres[t.sIdx].questions.length) {
+              t.phase = "improve";
+            }
+            await renderWheelReality(api, chatId, user, null);
+          }
+        }
+        await store.save(userId, user);
+        await api.answerCallbackQuery(cq.id);
+        return;
+      }
       if (data === "st:go_init") {
         console.log(new Date().toISOString(), "st:go_init from", userId);
         markStepDone(user, "welcome");
