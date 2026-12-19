@@ -18,6 +18,19 @@ import os from "node:os";
 import { renderPassportPdf, cleanupPdf, safeFileName } from "./passportPdf.js";
 import { buildHeroCaption, buildFullPassportText, buildPassportMenu, buildPassportSectionView, passportNeighbor } from "./passport.js";
 import { renderWheelPng } from "./wheelChart.js";
+import { spawn } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+
+async function renderBetrayProgress(chatId, filled, total) {
+  const out = path.join(os.tmpdir(), "betray_" + chatId + "_" + Date.now() + ".png");
+  const payload = JSON.stringify({ out, filled, total });
+  return new Promise((resolve) => {
+    const p = spawn("python3", ["src/betray_progress.py"], { stdio: ["pipe", "ignore", "pipe"] });
+    p.on("close", () => resolve(out));
+    p.stdin.end(payload);
+  });
+}
 
 export const MAIN_MENU = { remove_keyboard: true };
 
@@ -2105,6 +2118,12 @@ async function handleUpdateCore(update, api, store) {
         if (code) {
           t.answers.push(code);
           t.idx += 1;
+          // Visual progress circle
+          try {
+            const img = await renderBetrayProgress(userId, t.idx, CONTENT.betray.questions.length);
+            await api.sendPhoto(userId, img, "");
+            fs.promises.unlink(img).catch(() => {});
+          } catch (e) {}
           await renderBetrayQuestion(api, userId, user, null);
         }
       } else if (ap.testId === "childhood" && t && t.id === "childhood" && t.idx === ap.idx) {
