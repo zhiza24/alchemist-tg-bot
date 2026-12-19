@@ -17,7 +17,7 @@ export function createDefaultUser(userId) {
     awaitingInput: null, // { type, ... }
     activeTest: null,    // { id, ... }
     lastMessageId: null,
-    results: {},         // keyed by block id: { point, title, lead, strong, attention, full, at, raw }
+    results: {},         // keyed by block id: { point, title, lead, strong, attention, full, at, raw, responses }
     wishes: {
       goals: [],         // up to 3 target goals
       quantum: ""        // main quantum wish
