@@ -229,8 +229,14 @@ await click("bf:nd:freedom");
 assert.ok(api.lastInline.some((r) => r[0].text.startsWith("🟢 ")), "Выбранные потребности отмечаются зеленым кружочком");
 await click("bf:nd:safety");
 await click("bf:nd_go");
-// 2 primary needs * 2 branch Qs + 3 cross Qs = 7 native polls
-for (let i = 0; i < 7; i++) await answerPoll(0);
+// 2 selected needs * 2 branch questions + 2 shared checks + sphere-specific action question.
+for (let i = 0; i < 4; i++) await answerPoll(0);
+assert.ok(api.lastPoll.question.includes("другой путь, который может дать тебе свобода и безопасность"), "Проверка альтернативы должна учитывать выбранные потребности");
+await answerPoll(0);
+assert.ok(api.lastPoll.question.includes("вместе с ним появились новые решения"), "Следом идет проверка цены перемен");
+await answerPoll(0);
+assert.ok(api.lastPoll.question.includes("реальную возможность улучшить жилищные условия"), "Последний вопрос должен учитывать выбранную сферу");
+await answerPoll(0);
 await click("st:next"); // point_a_summary
 await click("st:done_pa"); // point_b_intro
 await click("st:done_pbi"); // wish
