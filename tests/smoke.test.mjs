@@ -217,6 +217,7 @@ assert.deepEqual(api.lastInline.flat().map((b) => b.callback_data), CONTENT.valu
 await click("vl:sp:0");
 await click("vl:gl:0");
 for (let i = 0; i < 12; i++) await answerPoll(0);
+assert.ok(api.lastPoll.question.includes("в сфере «деньги и материальная устойчивость»"), "Вопросы реальных решений должны подставлять выбранную сферу");
 for (let i = 0; i < 3; i++) await answerPoll(0);
 await click("st:next"); // benefit intro (фото-заставка)
 await click("bf:start");
