@@ -838,9 +838,9 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
 
     case "dialog": {
       user.activeTest = { id: "dialog", idx: 0, answers: [] };
-      const elder = (CONTENT.dialog.elderIntro || "У каждого есть привычные способы защищаться и справляться. Иногда они помогают, а иногда начинают выбирать за нас. Давай посмотрим, какие из них проявляются у тебя.");
       const title = CONTENT.dialog.title || "Кто сейчас выбирает";
-      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_fire.jpg"), title, "<b>" + escHtml(title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(elder, g)), ikb([[btn("Начать →", "dl:start")]]));
+      const intro = "Перед тобой — ты и две версии себя.\n\nСлева — привычная тень: то, что выбирает за тебя, когда страшно или трудно.\nСправа — живая часть: то, что уже умеет опираться на себя.\n\nСейчас ты увидишь короткие ситуации. Выбирай то, что ближе к тебе прямо сейчас.";
+      return sendSceneSplit(api, chatId, "photo", mediaPath("dialog_intro.jpg"), title, "<b>" + escHtml(title.toUpperCase()) + "</b>\n\n" + intro, ikb([[btn("Начать →", "dl:start")]]));
     }
 
     case "bg16": {
