@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { CONTENT } from "../src/content.js";
+import { buildPersonalSynthesis } from "../src/scoring.js";
 
 // Main-game content integrity: every sphere present in the source game must be reachable.
 assert.equal(CONTENT.values.spheres.length, 12, "Система ценностей: должны быть доступны все 12 сфер");
@@ -41,3 +42,33 @@ for (const [name, questions, getOptions] of [
 }
 
 console.log("✓ Основные тесты: состав, количество сфер, порядок и заполненность вопросов/вариантов проверены");
+
+const summary = buildPersonalSynthesis({
+  gender: "f",
+  results: Object.fromEntries([
+    ["hero", "hero"],
+    ["cards", "cards"],
+    ["strategy", "strategy"],
+    ["childhood", "childhood"],
+    ["wheel_init", "wheel_init"],
+    ["wheel_real", "wheel_real"],
+    ["dialog", "dialog"],
+    ["bg16", "bg16"],
+    ["betray", "betray"],
+    ["values", "values"],
+    ["benefit", "benefit"]
+  ].map(([id, value]) => [id, {
+    lead: "Личный сигнал " + value,
+    strong: "Опора " + value,
+    attention: "Зона внимания " + value
+  }])),
+  wishes: { goals: ["Первая цель"], quantum: "Мое квантовое желание" }
+});
+for (const id of ["hero", "cards", "strategy", "childhood", "wheel_init", "wheel_real", "dialog", "bg16", "betray", "values", "benefit"]) {
+  assert.ok(summary.includes("Личный сигнал " + id), "Персональный разбор пропустил результат " + id);
+  assert.ok(summary.includes("Опора " + id), "Персональный разбор пропустил сильную сторону " + id);
+  assert.ok(summary.includes("Зона внимания " + id), "Персональный разбор пропустил зону внимания " + id);
+}
+assert.ok(summary.includes("Первая цель"), "Персональный разбор не включил выбранную цель");
+assert.ok(summary.includes("Мое квантовое желание"), "Персональный разбор не включил квантовое желание");
+assert.ok(summary.includes("Цели ближайшего пути"), "Формулировка целей должна поддерживать выбор от одной до трех");
