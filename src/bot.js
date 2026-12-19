@@ -1102,8 +1102,7 @@ async function renderDialogTurn(api, chatId, user, msgId) {
     return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
   }
   const card = cards[t.idx];
-  const sideLabel = card.side === "ego" ? "🌑 Тень / Защита" : "🌕 Свет / Самость";
-  const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + cards.length + "\n\n" + sideLabel + "\n\n«" + genderize(card.t, g) + "»";
+  const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + cards.length + "\n\n«" + genderize(card.t, g) + "»";
   const kb = ikb([
     [btn("Не про меня", "dl:pick:" + t.idx + ":no"), btn("Иногда", "dl:pick:" + t.idx + ":mid"), btn("Про меня", "dl:pick:" + t.idx + ":yes")]
   ]);
@@ -2570,15 +2569,9 @@ async function handleUpdateCore(update, api, store) {
               text: card.t
             });
             t.idx += 1;
-            // Short side feedback before next
-            const fb = card.side === "ego"
-              ? "Это голос привычной защиты. Он когда-то помогал."
-              : "Это голос живого выбора. Он уже звучит.";
-            await editOrSend(api, chatId, msgId, fb, ikb([[btn("Дальше →", "dl:next")]]));
+            await renderDialogTurn(api, chatId, user, msgId);
           }
         }
-      } else if (data === "dl:next") {
-        await renderDialogTurn(api, chatId, user, msgId);
       }
 
       // BG16
