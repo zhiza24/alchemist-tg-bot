@@ -10,6 +10,8 @@ assert.equal(CONTENT.benefit.spheres.length, 11, "Вторичные выгод�
 assert.ok(CONTENT.values.spheres.every((s, i) => s.id === i && s.name), "Сферы ценностей должны иметь последовательные ID и названия");
 assert.ok(CONTENT.values.goals.every((goals) => Array.isArray(goals) && goals.length > 0), "У каждой сферы ценностей должны быть цели");
 assert.ok(CONTENT.benefit.spheres.every((s) => s.name && Array.isArray(s.goals) && s.goals.length > 0), "У каждой сферы вторичных выгод должны быть цели");
+assert.equal(CONTENT.benefit.crossQuestions.length, 2, "Вторичные выгоды: 2 общих проверочных вопроса");
+assert.equal(CONTENT.benefit.behaviorBySphere.length, 11, "Вторичные выгоды: отдельный вопрос о реальном действии для каждой сферы");
 
 // Question order and answer banks used by the main route.
 assert.equal(CONTENT.strategy.questions.length, 10, "Стратегия выбора: 10 вопросов");
