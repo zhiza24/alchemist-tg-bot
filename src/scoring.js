@@ -397,12 +397,12 @@ export function scoreBg16(state, gender = "f") {
   bgFull.push("Карта фоновых состояний", "", "Что удалось заметить", "Твои первые мысли в разных жизненных ситуациях помогают увидеть, к каким внутренним состояниям ты чаще возвращаешься.");
   if (top3.length) {
     bgFull.push("", "Три основных состояния по результатам теста");
-    for (const x of top3) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + "");
+    for (const x of top3) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + " — " + pct(x.pts, leadTotal) + "%");
   }
   bgFull.push("", "Полная карта состояний", "Основные фоновые состояния");
-  for (const x of sortedLead) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + "" + (topLeadCodes.includes(x.code) && x.pts > 0 ? " · топ-3" : ""));
+  for (const x of sortedLead) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + " — " + pct(x.pts, leadTotal) + "%" + (topLeadCodes.includes(x.code) && x.pts > 0 ? " · топ-3" : ""));
   bgFull.push("", "Ресурсные состояния");
-  for (const x of sortedRes) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + "");
+  for (const x of sortedRes) bgFull.push("• " + CONTENT.bg16.profiles[x.code].title + " — " + pct(x.pts, resTotal) + "%");
   if (!resTotal) bgFull.push("Ресурсные реакции пока не проявились в ответах. Это не означает, что у тебя нет ресурсов.");
   bgFull.push("", "ГЛАВНОЕ, ЧТО ПОКАЗАЛИ ОТВЕТЫ");
   topLeadCodes.forEach((c, i) => bgFull.push("", profileBlock(c, topLeadCodes.length > 1 ? "Ведущее состояние " + (i + 1) : "Ведущее состояние")));
