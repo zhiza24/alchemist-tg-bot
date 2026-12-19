@@ -1106,7 +1106,11 @@ async function renderDialogTurn(api, chatId, user, msgId) {
   const kb = ikb([
     [btn("Не про меня", "dl:pick:" + t.idx + ":no"), btn("Иногда", "dl:pick:" + t.idx + ":mid"), btn("Про меня", "dl:pick:" + t.idx + ":yes")]
   ]);
-  return editOrSend(api, chatId, msgId, qText, kb);
+  // Всегда новое сообщение снизу, чтобы вопрос был виден с начала без прокрутки
+  if (msgId && typeof api.deleteMessage === "function") {
+    try { await api.deleteMessage(chatId, msgId); } catch (e) {}
+  }
+  return api.sendMessage(chatId, qText, { reply_markup: kb });
 }
 
 // ---------- BG16 (21 Q + ECHO + 5 STYLE + 9 DEEP) ----------
