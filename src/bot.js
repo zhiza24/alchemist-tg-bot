@@ -665,25 +665,19 @@ async function clearActivePoll(api, chatId, user) {
 
 async function sendTestPoll(api, chatId, user, question, options, meta, extra = {}) {
   await clearActivePoll(api, chatId, user);
-  const fullOptions = (options || []).map((option) => String(option ?? ""));
-  const hasLongOption = fullOptions.some((option) => option.length > 100);
-  const hasLongQuestion = String(question || "").length > 300;
+  const fullOptions = (options || []).map((option) => String(option ?? "").trim());
 
-  // Если варианты длинные — отправляем вопрос + полные варианты одним сообщением,
-  // а кнопки выбора сразу под ним (вместо опроса с цифрами).
-  if (hasLongOption || hasLongQuestion) {
-    const parts = [];
-    parts.push(String(question || ""));
-    parts.push("");
-    parts.push(fullOptions.map((option, index) => (index + 1) + ". " + option).join("\n\n"));
-    const text = parts.join("\n");
-    const buttons = fullOptions.map((_, index) => [btn(String(index + 1), "pollopt:" + index)]);
-    const res = await api.sendMessage(chatId, text, { reply_markup: ikb(buttons) });
-    if (res && res.message_id) {
+  // Telegram poll option limit is 100 characters.
+  // Prefer native poll (radio buttons right next to full text) whenever possible.
+  const pollOptions = fullOptions.map((opt) => opt.length > 100 ? opt.slice(0, 97) + "..." : opt);
+  const canUsePoll = pollOptions.every((opt) => opt.length <= 100) && String(question || "").length <= 300;
+
+  if (canUsePoll) {
+    const res = await api.sendPoll(chatId, question, pollOptions, extra);
+    if (res && res.poll && res.poll.id) {
       user.activePoll = {
+        pollId: String(res.poll.id),
         msgId: res.message_id,
-        isButtonPoll: true,
-        options: fullOptions,
         ...meta
       };
       user.lastPoll = { ...user.activePoll };
@@ -691,14 +685,12 @@ async function sendTestPoll(api, chatId, user, question, options, meta, extra = 
     return res;
   }
 
-  // Короткие варианты — обычный опрос
-  const res = await api.sendPoll(chatId, question, fullOptions, extra);
-  if (res && res.poll && res.poll.id) {
-    user.activePoll = {
-      pollId: String(res.poll.id),
-      msgId: res.message_id,
-      ...meta
-    };
+  // Fallback only if something still does not fit
+  const parts = [String(question || ""), "", ...fullOptions.map((opt, i) => (i + 1) + ". " + opt)];
+  const buttons = fullOptions.map((_, i) => [btn(String(i + 1), "pollopt:" + i)]);
+  const res = await api.sendMessage(chatId, parts.join("\n"), { reply_markup: ikb(buttons) });
+  if (res && res.message_id) {
+    user.activePoll = { msgId: res.message_id, isButtonPoll: true, options: fullOptions, ...meta };
     user.lastPoll = { ...user.activePoll };
   }
   return res;
