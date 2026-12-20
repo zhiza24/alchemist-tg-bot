@@ -868,7 +868,7 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
 
     case "values": {
       user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", dIdx: 0, tags: [], eIdx: 0, evidence: {}, started: false };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("values_intro.jpg"), "Точка А · " + CONTENT.values.title, "<b>" + escHtml(("Точка А · " + CONTENT.values.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.values.intro, g)), ikb([[btn("Начать исследование →", "vl:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("values_intro.jpg"), "Точка А · " + CONTENT.values.title, "<b>" + escHtml(("Точка А · " + CONTENT.values.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.values.intro, g)), ikb([[btn("Начать исследование →", "vl:start", "success")]]));
     }
 
     case "benefit": {
@@ -1251,12 +1251,12 @@ async function renderValuesStep(api, chatId, user, msgId) {
   const V = CONTENT.values;
 
   if (t.phase === "sphere") {
-    const rows = V.spheres.map((s, i) => [btn(s.name, "vl:sp:" + i)]);
+    const rows = V.spheres.map((s, i) => [btn(s.name, "vl:sp:" + i, "success")]);
     return editOrSend(api, chatId, msgId, "Точка А · Система ценностей\n\n" + V.intro + "\n\nВыбери сферу, которая сейчас для тебя важнее всего:", ikb(rows));
   }
   if (t.phase === "goal") {
     const goals = V.goals[t.sphereIdx] || V.goals[0] || ["Увеличить ясность и результат"];
-    const rows = goals.map((gl, i) => [btn(gl, "vl:gl:" + i)]);
+    const rows = goals.map((gl, i) => [btn(gl, "vl:gl:" + i, "success")]);
     return editOrSend(api, chatId, msgId, "Система ценностей · Выбери цель в этой сфере:", ikb(rows));
   }
   if (t.phase === "domains") {
