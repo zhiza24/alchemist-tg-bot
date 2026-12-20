@@ -20,9 +20,9 @@ import { buildHeroCaption, buildFullPassportText, buildPassportMenu, buildPasspo
 import { renderWheelPng } from "./wheelChart.js";
 import { spawn } from "node:child_process";
 
-async function renderBetrayProgress(chatId, filled, total) {
+async function renderBetrayProgress(chatId, answers, total) {
   const out = path.join(os.tmpdir(), "betray_" + chatId + "_" + Date.now() + ".png");
-  const payload = JSON.stringify({ out, filled, total });
+  const payload = JSON.stringify({ out, answers, total });
   return new Promise((resolve) => {
     const p = spawn("python3", ["src/betray_progress.py"], { stdio: ["pipe", "ignore", "pipe"] });
     p.on("close", () => resolve(out));
@@ -2120,7 +2120,7 @@ async function handleUpdateCore(update, api, store) {
           t.idx += 1;
           // Visual progress circle
           try {
-            const img = await renderBetrayProgress(userId, t.idx, CONTENT.betray.questions.length);
+            const img = await renderBetrayProgress(userId, t.answers.slice(), CONTENT.betray.questions.length);
             await api.sendPhoto(userId, img, "");
             fs.promises.unlink(img).catch(() => {});
           } catch (e) {}
