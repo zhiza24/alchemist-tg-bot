@@ -276,8 +276,10 @@ function ikb(rows) {
   return { inline_keyboard: rows };
 }
 
-function btn(text, cb) {
-  return { text: noYo(text).slice(0, 64), callback_data: cb };
+function btn(text, cb, style) {
+  const b = { text: noYo(text).slice(0, 64), callback_data: cb };
+  if (style) b.style = style;
+  return b;
 }
 
 // Убирает технические подсчеты баллов из уже сохраненных итогов (старые прохождения).
@@ -1115,7 +1117,7 @@ async function renderDialogTurn(api, chatId, user, msgId) {
   const card = cards[t.idx];
   const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + cards.length + "\n\n«" + genderize(card.t, g) + "»";
   const kb = ikb([
-    [btn("Не про меня", "dl:pick:" + t.idx + ":no"), btn("Иногда", "dl:pick:" + t.idx + ":mid"), btn("Про меня", "dl:pick:" + t.idx + ":yes")]
+    [btn("Не про меня", "dl:pick:" + t.idx + ":no", "danger"), btn("Иногда", "dl:pick:" + t.idx + ":mid", "primary"), btn("Про меня", "dl:pick:" + t.idx + ":yes", "success")]
   ]);
   // Всегда новое сообщение снизу, чтобы вопрос был виден с начала без прокрутки
   if (msgId && typeof api.deleteMessage === "function") {
