@@ -171,6 +171,7 @@ async function answerBenefit() {
 
 
 async function answerPollOrBtn(optIdx, apiX = api, clickX = click, storeX = store, uid = UID) {
+  { const lastS = [...apiX.log].reverse().find((m) => m.kind !== "delete"); const st = ((lastS && lastS.extra && lastS.extra.reply_markup && lastS.extra.reply_markup.inline_keyboard) || []).flat().find((x) => /^str:stage:/.test(String(x.callback_data || ""))); if (st) await clickX(st.callback_data); }
   const last = [...apiX.log].reverse().find((m) => m.kind !== "delete");
   const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat()
     .filter((x) => /^(str|km):\d+:/.test(String(x.callback_data || "")));
@@ -230,12 +231,14 @@ for (let i = 0; i < 24; i++) {
 }
 await click("st:next"); // values intro (фото-заставка)
 await click("vl:start");
+assert.deepEqual(api.lastInline.flat().map((b) => b.callback_data), CONTENT.values.spheres.map((s, i) => "vl:sp:" + i), "В Системе ценностей доступны все 12 сфер");
 await click("vl:sp:0");
 await click("vl:gl:0");
 for (let i = 0; i < 12; i++) await click("vl:d:" + i + ":0");
 for (let i = 0; i < 3; i++) await answerPoll(0);
 await click("st:next"); // benefit intro (фото-заставка)
 await click("bf:start");
+assert.deepEqual(api.lastInline.flat().map((b) => b.callback_data), CONTENT.benefit.spheres.map((s, i) => "bf:sp:" + i), "Во Вторичных выгодах доступны все 11 сфер");
 await click("bf:sp:0");
 await click("bf:gl:0");
 await click("bf:need:freedom");
@@ -271,6 +274,13 @@ await click("as:done"); // stage1_done (synthesis)
 let user = await store.get(UID);
 assert.equal(user.completedSteps.length, STAGE1_STEPS.length - 1, "Пройдены все шаги Этапа 1 до перехода в Этап 2");
 assert.ok(Object.keys(user.results).length >= 10, "Собрана накопительная таблица результатов");
+for (const id of ["strategy", "childhood", "wheel_init", "wheel_real", "dialog", "bg16", "betray", "values", "benefit"]) {
+  assert.ok(user.results[id] && user.results[id].responses, "Не сохранены ответы игрока для " + id);
+}
+assert.equal(user.results.dialog.responses.answers.length, CONTENT.dialog.cards.length, "Сохраняются ответы по всем 16 карточкам диалога");
+assert.equal(user.results.strategy.responses.answers.length, CONTENT.strategy.questions.length, "Сохраняются ответы по всем вопросам стратегии");
+assert.equal(user.results.values.responses.tags.length, CONTENT.values.domains.length, "Сохраняются точные ответы по всем 12 контекстным вопросам ценностей");
+assert.ok(user.results.values.responses.tags.every((a) => a), "Каждый ответ ценностей сохраняет свой семантический тег");
 assert.equal(user.wishes.goals.length, 3, "Сохранены 3 цели");
 assert.ok(user.wishes.quantum.includes("изобилии"), "Сохранено квантовое желание");
 assert.ok(api.pollCount >= 85, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
@@ -498,7 +508,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.ok(stratAfter && stratAfter.kind === "send" && stratAfter.text.includes("через туман"), "После видео Старца у костра должен идти отдельный текст");
   const stratBtns = cbsV(stratAfter);
   assert.equal(cbsV(stratAfter).join("|"), "str:result");
-  assert.equal(((((stratAfter || {}).extra || {}).reply_markup || {}).inline_keyboard || []).flat().map((b) => b.text).join("|"), "Продолжить путь →", "Под текстом Старца у костра должна быть кнопка «Продолжить путь →»");
+  assert.equal(((((stratAfter || {}).extra || {}).reply_markup || {}).inline_keyboard || []).flat().map((b) => b.text).join("|"), "Открыть полный результат →", "Под текстом Старца у костра должна быть кнопка «Открыть полный результат →»");
   assert.ok(stratBtns.includes("str:result"), "Под видео Старца в стратегии нет кнопки «Открыть результат»");
   const stratNext = api.log[api.log.indexOf(strat) + 3];
   assert.ok(stratNext && stratNext.text.includes("РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ ВЫБОРА"), "После видео Старца и кнопки str:result должен открываться итог стратегии");
@@ -682,7 +692,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.deepEqual(kb5(last5()).map((r) => r[0].callback_data), ["st:done_cards"]);
 
   await c5("st:done_cards");
-  assert.ok(api5.log.at(-3).kind === "photo" && api5.log.at(-3).file.endsWith("/scene_fog.jpg") && last5().kind === "poll", "После выбора карты должна начаться сцена Туман и сразу первый вопрос");
+  assert.ok(api5.log.at(-2).kind === "photo" && api5.log.at(-2).file.endsWith("/scene_fog.jpg") && ((((last5() || {}).extra || {}).reply_markup || {}).inline_keyboard || []).flat().some((b) => b.callback_data === "str:stage:fog"), "После выбора карты должна начаться сцена Туман с кнопкой начала вопросов");
   await t5("/back");
   assert.ok(last5().text.includes("Твой путь определен"), "/back с первого вопроса стратегии возвращает к подтверждению выбранной карты, а не перезапускает шаг: " + last5().text.slice(0, 60));
   await t5("/back");
@@ -762,7 +772,8 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   const U6 = 777006;
   const t6 = (text) => handleUpdate({ message: { from: { id: U6 }, chat: { id: U6 }, text } }, api6, store6);
   const c6 = (data) => handleUpdate({ callback_query: { id: "cq6", from: { id: U6 }, message: { message_id: api6.lastMsgId || 1, chat: { id: U6 } }, data } }, api6, store6);
-  const p6 = (optIdx = 0) => {
+  const p6 = async (optIdx = 0) => {
+  { const lastS = [...api6.log].reverse().find((m) => m.kind !== "delete"); const st = ((lastS && lastS.extra && lastS.extra.reply_markup && lastS.extra.reply_markup.inline_keyboard) || []).flat().find((x) => /^str:stage:/.test(String(x.callback_data || ""))); if (st) await c6(st.callback_data); }
     const last = [...api6.log].reverse().find((m) => m.kind !== "delete");
     const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat()
       .filter((x) => /^(str|km):\d+:/.test(String(x.callback_data || "")));
@@ -782,9 +793,10 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c6("card:open");
   await c6("card:pick:0");
   await c6("st:next");
-  assert.ok(api6.log.at(-3).kind === "photo" && api6.log.at(-3).file.endsWith("/scene_fog.jpg"), "Стратегия должна начинаться со сцены Туман");
-  assert.equal(cbs(last6()).length, 0, "У сцены Туман не должно быть промежуточной кнопки");
-  assert.equal(last6().kind, "poll", "Сразу под сценой Туман должен прийти первый вопрос");
+  assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_fog.jpg"), "Стратегия должна начинаться со сцены Туман");
+  assert.ok(cbs(last6()).includes("str:stage:fog"), "У сцены Туман кнопка начала вопросов");
+  await c6("str:stage:fog");
+  assert.ok(last6().kind === "poll" || cbs(last6()).some((c) => /^str:\d+:/.test(c)), "После кнопки сцены Туман приходит первый вопрос");
   assert.ok(api6.log.at(-3).file.endsWith("/scene_fog.jpg"));
   await t6("/book");
   let nB = api6.log.length;
@@ -797,13 +809,15 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.equal(((await store6.get(U6)).overlayMsgIds || []).length, 0, "Закрытие книги убирает меню");
   await p6(2);
   await p6(3);
-  assert.ok(api6.log.at(-3).kind === "photo" && api6.log.at(-3).file.endsWith("/scene_bridge.jpg"), "Перед вопросом 4 должна показаться сцена Мост над пропастью");
-  assert.equal(cbs(api6.log.at(-2)).length, 0);
-  assert.ok((last6().kind === "poll" || cbs(last6()).some((c) => /^str:\d+:/.test(c))) && last6().text.includes("Вопрос 4"), "Под сценой Моста сразу вопрос 4");
+  assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_bridge.jpg"), "Перед вопросом 4 должна показаться сцена Мост над пропастью");
+  assert.ok(cbs(last6()).includes("str:stage:bridge"));
+  await c6("str:stage:bridge");
+  assert.ok((last6().kind === "poll" || cbs(last6()).some((c) => /^str:\d+:/.test(c))) && last6().text.includes("1 из 4"), "После кнопки сцены Моста вопрос 1 этапа: " + last6().text.slice(0, 80));
   for (let i = 3; i < 7; i++) await p6(i % 4);
-  assert.ok(api6.log.at(-3).kind === "photo" && api6.log.at(-3).file.endsWith("/fire_camp.jpg"), "Перед вопросом 8 должна показаться сцена Костер со Старцем");
-  assert.equal(cbs(api6.log.at(-2)).length, 0);
-  assert.ok((last6().kind === "poll" || cbs(last6()).some((c) => /^str:\d+:/.test(c))) && last6().text.includes("Вопрос 8"), "Под сценой Костра сразу вопрос 8");
+  assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/fire_camp.jpg"), "Перед вопросом 8 должна показаться сцена Костер со Старцем");
+  assert.ok(cbs(last6()).includes("str:stage:fire"));
+  await c6("str:stage:fire");
+  assert.ok((last6().kind === "poll" || cbs(last6()).some((c) => /^str:\d+:/.test(c))) && /1 из 3/.test(last6().text), "После кнопки сцены Костра вопрос 1 этапа: " + last6().text.slice(0, 80));
   for (let i = 7; i < 10; i++) await p6(i % 4);
   assert.ok(last6().kind === "send" && api6.log.at(-2).kind === "video" && cbs(last6()).includes("str:result"), "После 10 вопроса стратегии должно уйти видео Старца с кнопкой str:result");
   await c6("str:result");
@@ -1071,7 +1085,8 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   const UR = 777011;
   const tR = (text) => handleUpdate({ message: { from: { id: UR }, chat: { id: UR }, text } }, apiR, storeR);
   const cR = (data) => handleUpdate({ callback_query: { id: "cqr", from: { id: UR }, message: { message_id: apiR.lastMsgId || 1, chat: { id: UR } }, data } }, apiR, storeR);
-  const pR = (optIdx = 0) => {
+  const pR = async (optIdx = 0) => {
+  { const lastS = [...apiR.log].reverse().find((m) => m.kind !== "delete"); const st = ((lastS && lastS.extra && lastS.extra.reply_markup && lastS.extra.reply_markup.inline_keyboard) || []).flat().find((x) => /^str:stage:/.test(String(x.callback_data || ""))); if (st) await cR(st.callback_data); }
     const last = [...apiR.log].reverse().find((m) => m.kind !== "delete");
     const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat()
       .filter((x) => /^(str|km):\d+:/.test(String(x.callback_data || "")));

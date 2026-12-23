@@ -14,11 +14,22 @@ import {
   buildPersonalSynthesis
 } from "./scoring.js";
 import fs from "node:fs";
-import path from "node:path";
 import os from "node:os";
+import path from "node:path";
 import { renderPassportPdf, cleanupPdf, safeFileName } from "./passportPdf.js";
 import { buildHeroCaption, buildFullPassportText, buildPassportMenu, buildPassportSectionView, passportNeighbor } from "./passport.js";
 import { renderWheelPng } from "./wheelChart.js";
+import { spawn } from "node:child_process";
+
+async function renderBetrayProgress(chatId, answers, total) {
+  const out = path.join(os.tmpdir(), "betray_" + chatId + "_" + Date.now() + ".png");
+  const payload = JSON.stringify({ out, answers, total });
+  return new Promise((resolve) => {
+    const p = spawn("python3", ["src/betray_progress.py"], { stdio: ["pipe", "ignore", "pipe"] });
+    p.on("close", () => resolve(out));
+    p.stdin.end(payload);
+  });
+}
 
 export const MAIN_MENU = { remove_keyboard: true };
 
@@ -238,24 +249,38 @@ async function sendStrategyStageIntro(api, chatId, stageKey, g) {
   );
 }
 
-// Сцена стратегии + сразу первый вопрос этапа под ней, без промежуточной кнопки.
+// Сцена стратегии отдельно: заставка + кнопка. Вопросы появляются только после нажатия.
 async function sendStrategyStageWithQuestion(api, chatId, user, stageKey, g) {
-  await sendStrategyStageIntro(api, chatId, stageKey, g);
+  const st = CONTENT.strategy.stages && CONTENT.strategy.stages[stageKey];
+  const meta = STRATEGY_STAGE_META[stageKey] || STRATEGY_STAGE_META.fog;
+  const title = st ? st.title + (st.sub ? " · " + st.sub : "") : "Твоя стратегия выбора";
+  const body = st ? genderize(htmlToPlain(st.html), g) : "";
   const t = user.activeTest;
   if (t && t.id === "strategy") {
     t.started = true;
     t.shownStages = t.shownStages || {};
     t.shownStages[stageKey] = true;
+    t.pendingStage = stageKey;
   }
-  return renderStrategyQuestion(api, chatId, user, null);
+  const btnText = meta.btn || "Начать вопросы →";
+  return sendPhotoThenText(
+    api,
+    chatId,
+    mediaPath(meta.img),
+    "<b>" + escHtml(noYo(title).toUpperCase()) + "</b>" + (body ? "\n\n" + escHtml(body) : ""),
+    ikb([[btn(btnText, "str:stage:" + stageKey)]]),
+    title
+  );
 }
 
 function ikb(rows) {
   return { inline_keyboard: rows };
 }
 
-function btn(text, cb) {
-  return { text: noYo(text).slice(0, 64), callback_data: cb };
+function btn(text, cb, style) {
+  const b = { text: noYo(text).slice(0, 64), callback_data: cb };
+  if (style) b.style = style;
+  return b;
 }
 
 // Убирает технические подсчеты баллов из уже сохраненных итогов (старые прохождения).
@@ -275,6 +300,12 @@ function cleanScores(text) {
 }
 
 function saveResult(user, id, block) {
+  // Keep the exact player's completed test state alongside its interpretation.
+  // This preserves answer order and context for later re-analysis without asking
+  // the player to repeat a completed test.
+  const responses = user.activeTest && user.activeTest.id === id
+    ? structuredClone(user.activeTest)
+    : null;
   user.results[id] = {
     id,
     point: block.point,
@@ -284,6 +315,7 @@ function saveResult(user, id, block) {
     attention: cleanScores(noYo(block.attention || "")),
     full: cleanScores(noYo(block.full || "")),
     raw: block.raw || null,
+    responses,
     at: Date.now()
   };
 }
@@ -638,22 +670,41 @@ async function editOrSend(api, chatId, messageId, text, replyMarkup) {
 }
 
 async function clearActivePoll(api, chatId, user) {
-  if (user && user.activePoll && user.activePoll.msgId && typeof api.deleteMessage === "function") {
-    await api.deleteMessage(chatId, user.activePoll.msgId);
+  if (user && user.activePoll && typeof api.deleteMessage === "function") {
+    if (user.activePoll.msgId) await api.deleteMessage(chatId, user.activePoll.msgId);
+    if (user.activePoll.fullOptionsMsgId) await api.deleteMessage(chatId, user.activePoll.fullOptionsMsgId);
   }
   if (user) { user.activePoll = null; user.lastPoll = null; }
 }
 
 async function sendTestPoll(api, chatId, user, question, options, meta, extra = {}) {
   await clearActivePoll(api, chatId, user);
-  const res = await api.sendPoll(chatId, question, options, extra);
-  if (res && res.poll && res.poll.id) {
-    user.activePoll = {
-      pollId: String(res.poll.id),
-      msgId: res.message_id,
-      ...meta
-    };
-    // Последний отправленный опрос: если запись activePoll потеряется, ответ все равно засчитается.
+  const fullOptions = (options || []).map((option) => String(option ?? "").trim());
+
+  // Telegram poll option limit is 100 characters.
+  // Prefer native poll (radio buttons right next to full text) whenever possible.
+  const pollOptions = fullOptions.map((opt) => opt.length > 100 ? opt.slice(0, 97) + "..." : opt);
+  const canUsePoll = pollOptions.every((opt) => opt.length <= 100) && String(question || "").length <= 300;
+
+  if (canUsePoll) {
+    const res = await api.sendPoll(chatId, question, pollOptions, extra);
+    if (res && res.poll && res.poll.id) {
+      user.activePoll = {
+        pollId: String(res.poll.id),
+        msgId: res.message_id,
+        ...meta
+      };
+      user.lastPoll = { ...user.activePoll };
+    }
+    return res;
+  }
+
+  // Fallback only if something still does not fit
+  const parts = [String(question || ""), "", ...fullOptions.map((opt, i) => (i + 1) + ". " + opt)];
+  const buttons = fullOptions.map((_, i) => [btn(String(i + 1), "pollopt:" + i)]);
+  const res = await api.sendMessage(chatId, parts.join("\n"), { reply_markup: ikb(buttons) });
+  if (res && res.message_id) {
+    user.activePoll = { msgId: res.message_id, isButtonPoll: true, options: fullOptions, ...meta };
     user.lastPoll = { ...user.activePoll };
   }
   return res;
@@ -878,14 +929,15 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
   const g = user.gender || "f";
   const qs = CONTENT.strategy.questions;
   if (t.idx >= qs.length) {
+    // Сразу Старец у костра (без промежуточного ориентира)
     if (!t.elderShown) {
       t.elderShown = true;
       const se = CONTENT.intro.strategyElder;
       const video = g === "m" ? "elder_strategy_m" : "elder_strategy_f";
       const caption = "<b>" + escHtml(se.title.toUpperCase()) + "</b>\n\n" + genderize(se.text, g) + "\n\n" + VIDEO_SWIPE_HINT;
-      // Видео без подписи: под ним только текст Старца и кнопка «Продолжить путь →»
-      return sendSceneSplit(api, chatId, "video", mediaPath(video + ".mp4"), "", caption, ikb([[btn("Продолжить путь →", "str:result")]]), VIDEO_META[video]);
+      return sendSceneSplit(api, chatId, "video", mediaPath(video + ".mp4"), "", caption, ikb([[btn("Открыть полный результат →", "str:result")]]), VIDEO_META[video]);
     }
+    // Полный итог
     const res = scoreStrategy(t.answers, g);
     saveResult(user, "strategy", {
       point: "Точка 0",
@@ -900,7 +952,7 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
     user.navResult = "strategy";
     user.activeTest = null;
     const txt = "✦ Итог: Твоя стратегия выбора\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.";
-    return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Продолжить путь →", "st:next")]]), user)
+    return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
   }
   const q = qs[t.idx];
   t.shownStages = t.shownStages || {};
@@ -912,7 +964,10 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
   const rawOpts = q.a || q.o || [];
   const order = Array.isArray(q.perm) && q.perm.length === rawOpts.length ? q.perm : rawOpts.map((_, i) => i);
   const stageName = (CONTENT.strategy.stages && CONTENT.strategy.stages[q.st] && CONTENT.strategy.stages[q.st].title) || "";
-  const qText = "Твоя стратегия выбора · Вопрос " + (t.idx + 1) + " из " + qs.length + (stageName ? " (" + stageName + ")" : "") + "\n\n" + genderize(q.q || "", g);
+  const stageQs = qs.filter(x => x.st === q.st);
+  const stageIdx = Math.max(0, stageQs.findIndex(x => x === q));
+  const stageTotal = stageQs.length || 1;
+  const qText = (stageName || "Твоя стратегия выбора") + " · " + (stageIdx + 1) + " из " + stageTotal + "\n\n" + genderize(q.q || "", g);
   const opts = order.map((origIdx) => genderize(rawOpts[origIdx], g));
   const codes = order.map((origIdx) => keys[origIdx]);
   if (opts.some((o) => o.length > 100) || qText.length > 300) {
@@ -1191,6 +1246,7 @@ async function renderBetrayQuestion(api, chatId, user, msgId) {
   const flip = t.idx % 2 === 1;
   const opt1 = flip ? { side: "sp", text: q.supportOption } : { side: "sh", text: q.shadowOption };
   const opt2 = flip ? { side: "sh", text: q.shadowOption } : { side: "sp", text: q.supportOption };
+  // Полные тексты обоих вариантов в сообщении и три кнопки в один ряд — без обрезки до 100 знаков опроса.
   const txt = [
     "Круг тени и опоры · " + (t.idx + 1) + " из " + qs.length,
     "",
@@ -1800,7 +1856,7 @@ async function showWishesMenu(api, chatId, user) {
   lines.push("Квантовое желание: " + (w.quantum ? "«" + w.quantum + "»" : "откроется на шаге «Небо желаний»"));
   lines.push("");
   if (w.goals && w.goals.length) {
-    lines.push("Три цели ближайшего пути:");
+    lines.push("Цели ближайшего пути:");
     w.goals.forEach((g, i) => lines.push((i + 1) + ". " + g));
   } else {
     lines.push("Цели пока не выбраны — они появятся на шаге «Небо желаний».");
@@ -2095,6 +2151,11 @@ export async function handleUpdate(update, api, store) {
             const chatId = (update.callback_query && update.callback_query.message && update.callback_query.message.chat.id) || from0.id;
             if (typeof api.deleteMessage === "function") {
               for (const id of cur) if (!newIds.includes(id)) { try { await api.deleteMessage(chatId, id); } catch (e) {} }
+              // Также удаляем сообщение, на котором нажали кнопку, если оно не входит в новый экран
+              const clicked = update.callback_query && update.callback_query.message && update.callback_query.message.message_id;
+              if (clicked && !newIds.includes(clicked) && !cur.includes(clicked)) {
+                try { await api.deleteMessage(chatId, clicked); } catch (e) {}
+              }
             }
             u1.screenMsgIds = newIds;
           }
@@ -2136,8 +2197,9 @@ async function handleUpdateCore(update, api, store) {
       const oldMsgId = ap.msgId;
       user.activePoll = null;
       user.lastPoll = null;
-      if (oldMsgId && typeof api.deleteMessage === "function") {
-        await api.deleteMessage(userId, oldMsgId);
+      if (typeof api.deleteMessage === "function") {
+        if (oldMsgId) await api.deleteMessage(userId, oldMsgId);
+        if (ap.fullOptionsMsgId) await api.deleteMessage(userId, ap.fullOptionsMsgId);
       }
       const chosen = optionIds[0];
       const t = user.activeTest;
@@ -2147,6 +2209,19 @@ async function handleUpdateCore(update, api, store) {
           t.answers.push(code);
           t.idx += 1;
           await renderStrategyQuestion(api, userId, user, null);
+        }
+      } else if (ap.testId === "betray" && t && t.id === "betray" && t.idx === ap.idx) {
+        const code = ap.codes && ap.codes[chosen];
+        if (code) {
+          t.answers.push(code);
+          t.idx += 1;
+          // Visual progress circle
+          try {
+            const img = await renderBetrayProgress(userId, t.answers.slice(), CONTENT.betray.questions.length);
+            await api.sendPhoto(userId, img, "");
+            fs.promises.unlink(img).catch(() => {});
+          } catch (e) {}
+          await renderBetrayQuestion(api, userId, user, null);
         }
       } else if (ap.testId === "childhood" && t && t.id === "childhood" && t.idx === ap.idx) {
         const code = ap.codes && ap.codes[chosen];
@@ -2314,9 +2389,54 @@ async function handleUpdateCore(update, api, store) {
       }
 
       // Step transitions
+      if (data.startsWith("pollopt:")) {
+        const chosen = parseInt(data.slice("pollopt:".length), 10);
+        const ap = user.activePoll;
+        if (!ap || !ap.isButtonPoll) {
+          await api.answerCallbackQuery(cq.id);
+          return;
+        }
+        user.activePoll = null;
+        user.lastPoll = null;
+        if (typeof api.deleteMessage === "function" && ap.msgId) {
+          await api.deleteMessage(chatId, ap.msgId);
+        }
+        const t = user.activeTest;
+        if (ap.testId === "strategy" && t && t.id === "strategy" && t.idx === ap.idx) {
+          const code = ap.codes && ap.codes[chosen];
+          if (code) {
+            t.answers.push(code);
+            t.idx += 1;
+            await renderStrategyQuestion(api, chatId, user, null);
+          }
+        } else if (ap.testId === "childhood" && t && t.id === "childhood" && t.idx === ap.idx) {
+          const code = ap.codes && ap.codes[chosen];
+          if (code) {
+            t.answers.push(code);
+            t.idx += 1;
+            await renderChildhoodQuestion(api, chatId, user, null);
+          }
+        } else if (ap.testId === "wheel_real" && t && t.id === "wheel_real" && t.phase === "q" && t.sIdx === ap.sIdx && t.qIdx === ap.qIdx) {
+          const sc = ap.scores && ap.scores[chosen];
+          if (sc !== undefined) {
+            t.curRatings.push(Number(sc));
+            t.qIdx += 1;
+            if (t.qIdx >= CONTENT.wheel.spheres[t.sIdx].questions.length) {
+              t.phase = "improve";
+            }
+            await renderWheelReality(api, chatId, user, null);
+          }
+        }
+        await store.save(userId, user);
+        await api.answerCallbackQuery(cq.id);
+        return;
+      }
       if (data === "st:go_init") {
+        console.log(new Date().toISOString(), "st:go_init from", userId);
         markStepDone(user, "welcome");
         await showCurrentStep(api, chatId, user, null);
+        await store.save(userId, user);
+        console.log(new Date().toISOString(), "st:go_init done, stepIndex=", user.stepIndex);
       } else if (data === "st:done_elder") {
         markStepDone(user, "elder");
         await showCurrentStep(api, chatId, user, null);
@@ -2452,6 +2572,16 @@ async function handleUpdateCore(update, api, store) {
           else user.activeTest.shownStages.fog = true;
           await renderStrategyQuestion(api, chatId, user, null);
         }
+      } else if (data.startsWith("str:stage:")) {
+        const stageKey = data.slice("str:stage:".length);
+        if (user.activeTest && user.activeTest.id === "strategy") {
+          user.activeTest.pendingStage = null;
+          await renderStrategyQuestion(api, chatId, user, null);
+        }
+      } else if (data === "str:elder") {
+        if (user.activeTest && user.activeTest.id === "strategy") {
+          await renderStrategyQuestion(api, chatId, user, msgId);
+        }
       } else if (data === "str:result") {
         const step = STAGE1_STEPS[user.stepIndex];
         if (!user.stage2.active && step && step.id === "strategy" && user.activeTest && user.activeTest.id === "strategy") {
@@ -2545,6 +2675,17 @@ async function handleUpdateCore(update, api, store) {
       // Dialog
       else if (data === "dl:start") {
         await renderDialogTurn(api, chatId, user, msgId);
+      } else if (data.startsWith("dl:pick:")) {
+        // Кнопки прежней версии шага на GitHub (dl:pick) — отвечают в новом тесте.
+        const [, , idxStr, pick] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "dialog" && t.v === 7 && Number(idxStr) === t.idx && ["no", "mid", "yes"].includes(pick)) {
+          t.answers.push(pick);
+          t.idx += 1;
+          await renderDialogTurn(api, chatId, user, t.idx < CONTENT.triangle.cards.length ? msgId : null);
+        } else {
+          await renderDialogTurn(api, chatId, user, null);
+        }
       } else if (data.startsWith("dl:p:")) {
         const [, , idxStr, pick] = data.split(":");
         const t = user.activeTest;
@@ -2612,7 +2753,7 @@ async function handleUpdateCore(update, api, store) {
       else if (data === "vl:start") {
         const step = STAGE1_STEPS[user.stepIndex];
         if (!user.stage2.active && step && step.id === "values") {
-          if (!user.activeTest || user.activeTest.id !== "values") user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", dIdx: 0, tags: [], eIdx: 0, evidence: {} };
+          if (!user.activeTest || user.activeTest.id !== "values") user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", goalBranch: 0, dIdx: 0, tags: [], answers: [], optionOrders: [], eIdx: 0, evidence: {} };
           user.activeTest.started = true;
           await renderValuesStep(api, chatId, user, null);
         }
@@ -2640,7 +2781,8 @@ async function handleUpdateCore(update, api, store) {
         const t = user.activeTest;
         if (t && t.id === "values") {
           const goals = CONTENT.values.goals[t.sphereIdx] || CONTENT.values.goals[0] || ["Цель"];
-          t.goal = goals[Number(data.split(":")[2])] || goals[0];
+          t.goalBranch = Number(data.split(":")[2]);
+          t.goal = goals[t.goalBranch] || goals[0];
           t.phase = "domains";
           t.dIdx = 0;
           await renderValuesStep(api, chatId, user, msgId);
@@ -2649,11 +2791,25 @@ async function handleUpdateCore(update, api, store) {
         const [, , dStr, choice] = data.split(":");
         const t = user.activeTest;
         if (t && t.id === "values" && t.phase === "domains" && Number(dStr) === t.dIdx) {
+          const choiceIndex = ({ a: 0, b: 1, c: 2 })[choice];
           const d = CONTENT.values.domains[t.dIdx];
-          const tag = choice === "a" ? (d.va || d.n) : choice === "b" ? (d.vb || d.n) : (d.vc || d.n);
-          t.tags.push(tag);
-          t.dIdx += 1;
-          await renderValuesStep(api, chatId, user, msgId);
+          const tags = CONTENT.values.choiceTags[t.dIdx] || CONTENT.values.choiceTags[0];
+          const tag = tags[choiceIndex];
+          const target = CONTENT.values.sphereOptionTexts[t.sphereIdx] || CONTENT.values.sphereOptionTexts[0];
+          const answer = target[tag];
+          if (tag && answer) {
+            t.tags.push(tag);
+            if (!Array.isArray(t.answers)) t.answers = [];
+            t.answers[t.dIdx] = {
+              sphere: CONTENT.values.spheres[t.sphereIdx].name,
+              choice: choiceIndex,
+              answer,
+              value: d[["va", "vb", "vc"][choiceIndex]],
+              tag
+            };
+            t.dIdx += 1;
+            await renderValuesStep(api, chatId, user, msgId);
+          }
         }
       } else if (data.startsWith("vl:ev:")) {
         const [, , eStr, code] = data.split(":");
@@ -3245,3 +3401,4 @@ async function handleUpdateCore(update, api, store) {
     await api.sendMessage(chatId, "Произошла техническая пауза. Нажми «Продолжить путь», все твои ответы сохранены.", { reply_markup: MAIN_MENU });
   }
 }
+

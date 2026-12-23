@@ -6,9 +6,12 @@ import { pathToFileURL } from "node:url";
 import { MEDIA_DIR, genderize, noYo } from "./content.js";
 import { PASSPORT, calculatePassport, arcanaTitle } from "./passport.js";
 const FONT_DIR = "/usr/share/fonts/truetype/sand-box/google";
-const MANROPE = path.join(FONT_DIR, "Manrope", "Manrope-VariableFont_wght.ttf");
-const CORMORANT = path.join(FONT_DIR, "Cormorant Garamond", "CormorantGaramond-VariableFont_wght.ttf");
-const CORMORANT_IT = path.join(FONT_DIR, "Cormorant Garamond", "CormorantGaramond-Italic-VariableFont_wght.ttf");
+let MANROPE = path.join(FONT_DIR, "Manrope", "Manrope-VariableFont_wght.ttf");
+let CORMORANT = path.join(FONT_DIR, "Cormorant Garamond", "CormorantGaramond-VariableFont_wght.ttf");
+let CORMORANT_IT = path.join(FONT_DIR, "Cormorant Garamond", "CormorantGaramond-Italic-VariableFont_wght.ttf");
+if (!fs.existsSync(MANROPE)) MANROPE = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+if (!fs.existsSync(CORMORANT)) CORMORANT = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf";
+if (!fs.existsSync(CORMORANT_IT)) CORMORANT_IT = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf";
 import { parseBirthDate } from "./scoring.js";
 
 function isF(gender) { return gender === "f" || gender === "ж"; }

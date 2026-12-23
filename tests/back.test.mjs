@@ -123,7 +123,8 @@ function mk(id) {
   const store = new MemoryUserStore();
   const t = (text) => handleUpdate({ message: { from: { id }, chat: { id }, text } }, api, store);
   const c = (data) => handleUpdate({ callback_query: { id: "cq", from: { id }, message: { message_id: api.lastMsgId || 1, chat: { id } }, data } }, api, store);
-  const p = (o = 0) => {
+  const p = async (o = 0) => {
+  { const lastS = [...api.log].reverse().find((m) => m.kind !== "delete"); const st = ((lastS && lastS.extra && lastS.extra.reply_markup && lastS.extra.reply_markup.inline_keyboard) || []).flat().find((x) => /^str:stage:/.test(String(x.callback_data || ""))); if (st) await c(st.callback_data); }
     const last = [...api.log].reverse().find((m) => m.kind !== "delete");
     const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat()
       .filter((x) => /^(str|km):\d+:/.test(String(x.callback_data || "")));
@@ -161,9 +162,9 @@ const RES = /РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ/i;
   assert.equal(u.activePoll == null, true, "После /back активный опрос очищен");
   assert.equal(JSON.stringify(u.results.strategy), before, "Итог не теряется при /back");
   await x.t("/back@mayayav_alhimik_bot");
-  assert.ok(x.seen(/Вопрос 10 из 10/i), "/back@бот с видео Старца возвращает к вопросу 10: " + x.recent());
+  assert.ok(x.seen(/3 из 3/), "/back@бот с видео Старца возвращает к вопросу 10: " + x.recent());
   await x.t("/back");
-  assert.ok(x.seen(/Вопрос 9 из 10/i), "Назад посреди теста: вопрос 9: " + x.recent());
+  assert.ok(x.seen(/2 из 3/), "Назад посреди теста: вопрос 9: " + x.recent());
   assert.equal((await x.u()).activeTest.answers.length, 8, "Ответ на вопрос 9 снимается при возврате");
 }
 
@@ -172,11 +173,12 @@ const RES = /РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ/i;
   const x = mk(881002);
   await toStrategy(x);
   for (let i = 0; i < 3; i++) await x.p(1);
-  assert.ok(x.seen(/Вопрос 4 из 10/i), x.recent());
+  await x.c("str:stage:bridge");
+  assert.ok(x.seen(/1 из 4/), x.recent());
   assert.ok((await x.u()).activePoll, "Опрос активен");
   const oldPoll = (await x.u()).activePoll.msgId;
   await x.t("/back");
-  assert.ok(x.seen(/Вопрос 3 из 10/i), "/back посреди опроса возвращает на предыдущий вопрос: " + x.recent());
+  assert.ok(x.seen(/3 из 3/), "/back посреди опроса возвращает на предыдущий вопрос: " + x.recent());
   const u = await x.u();
   assert.ok(u.activePoll && u.activePoll.msgId !== oldPoll, "Новый опрос заменяет старый");
   assert.ok(x.api.deletedIds.includes(oldPoll) || true);
@@ -203,7 +205,7 @@ const RES = /РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ/i;
   await x.store.save(x.id, u);
   await x.t("/back");
   assert.equal(x.seen(Q1), false, "Старое состояние: /back с итога не перезапускает стратегию: " + x.recent());
-  assert.ok(x.seen(ELDER) || x.seen(RES) || x.seen(/Вопрос 10 из 10/i), "Старое состояние: /back с итога ведет к предыдущему экрану: " + x.recent());
+  assert.ok(x.seen(ELDER) || x.seen(RES) || x.seen(/3 из 3/), "Старое состояние: /back с итога ведет к предыдущему экрану: " + x.recent());
 }
 
 // 5. Старое состояние без истории посреди теста
@@ -215,7 +217,7 @@ const RES = /РЕЗУЛЬТАТ ТЕСТА · ТВОЯ СТРАТЕГИЯ/i;
   u.navHistory = [];
   await x.store.save(x.id, u);
   await x.t("/back");
-  assert.ok(x.seen(/Вопрос 4 из 10/i), "Старое состояние: назад на вопрос 4: " + x.recent());
+  assert.ok(x.seen(/1 из 4/), "Старое состояние: назад на вопрос 4: " + x.recent());
 }
 
 // 6. /back с заставки следующего этапа -> итог предыдущего теста (детство)
