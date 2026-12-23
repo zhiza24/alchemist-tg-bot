@@ -278,7 +278,8 @@ function ikb(rows) {
 }
 
 function btn(text, cb, style) {
-  const b = { text: noYo(text).slice(0, 64), callback_data: cb };
+  // Текст кнопки целиком: длинные варианты ответов из живой игры не обрезаются.
+  const b = { text: noYo(text), callback_data: cb };
   if (style) b.style = style;
   return b;
 }
