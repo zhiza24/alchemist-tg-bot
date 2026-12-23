@@ -506,7 +506,9 @@ export function scoreValues(state, gender = "f") {
   };
   const VN = CONTENT.values.valueNames;
   const doms = CONTENT.values.domains;
+  const tagIds = new Set(CHOICE_TAGS.flat());
   const tagOf = (i, label) => {
+    if (tagIds.has(label)) return label;
     const d = doms[i];
     if (!d) return null;
     if (label === d.va) return CHOICE_TAGS[i][0];
@@ -515,6 +517,10 @@ export function scoreValues(state, gender = "f") {
     return null;
   };
   const textOf = (i, label) => {
+    if (tagIds.has(label)) {
+      const sp = Math.min(state.sphereIdx || 0, CONTENT.values.sphereOptionTexts.length - 1);
+      return (CONTENT.values.sphereOptionTexts[sp] || {})[label] || label;
+    }
     const d = doms[i];
     if (!d) return label;
     if (label === d.va) return d.a;
@@ -537,7 +543,7 @@ export function scoreValues(state, gender = "f") {
   const own = ansRows[goalDomain];
   const vFull = ["Карта твоей системы ценностей", "", "Здесь сопоставлены твоя осознанная цель и повторяющиеся приоритеты, которые проявились в твоих выборах.", ""];
   vFull.push("ТВОЯ ОСОЗНАННАЯ ЦЕЛЬ", (state.goal || "—") + " · " + (sphereObj ? sphereObj.name : "—"), "");
-  vFull.push("С ЧЕМ ТЫ СВЯЗЫВАЕШЬ ЭТУ СФЕРУ", own ? own.label : "Ответ не зафиксирован", "");
+  vFull.push("С ЧЕМ ТЫ СВЯЗЫВАЕШЬ ЭТУ СФЕРУ", own ? ((doms[goalDomain] || {})["v" + ["", "a", "b", "c"][Math.max(0, CHOICE_TAGS[goalDomain].indexOf(own.tag)) + 1]] || own.label) : "Ответ не зафиксирован", "");
   vFull.push("ЧТО ПРОЯВИЛОСЬ В ОСТАЛЬНЫХ СФЕРАХ", "Это приоритеты, которые повторялись в твоих выборах вне выбранной цели.");
   if (inner.length) {
     const max = inner[0][1];
@@ -557,11 +563,11 @@ export function scoreValues(state, gender = "f") {
     if (!found.length) continue;
     anyEx = true;
     vFull.push(VN[tag] || tag);
-    for (const r of found) vFull.push("  " + doms[r.i].n + ": «" + genderize(textOf(r.i, r.label), gender) + "»");
+    for (const r of found) vFull.push("  " + (sphereObj ? sphereObj.name : doms[r.i].n) + ": «" + genderize(textOf(r.i, r.label), gender) + "»");
   }
   if (!anyEx) vFull.push("Пока нет повторяющихся выборов, на которых можно показать устойчивый пример.");
   vFull.push("", "ЧТО ПОДТВЕРЖДАЮТ РЕАЛЬНЫЕ РЕШЕНИЯ");
-  const evLabels = { realDecision: "Решение за последние 6–12 месяцев" };
+  const evLabels = { realDecision: "Решение за последние 6–12 месяцев", resourceAllocation: "Куда регулярно направляются ресурсы", participation: "Участие в сфере", currentPattern: "Что поддерживают текущие действия", driver: "Что влияет на твой выбор" };
   for (const ev of CONTENT.values.evidence) {
     const code = (state.evidence || {})[ev.id];
     const ch = ev.choices.find((c) => c.code === code);
@@ -732,4 +738,44 @@ export function buildPersonalSynthesis(user) {
     g
   ));
   return lines.join("\n");
+}
+
+// «Кто сейчас выбирает» — тест с 16 утверждениями из triangle.js живой игры. Подсчет и тексты итога один в один.
+export function scoreTriangle(answers, gender = "f") {
+  const cards = CONTENT.triangle.cards;
+  const all = (answers || []).map((pick, i) => ({ ...(cards[i] || {}), pick }));
+  const score = (side) => all.filter((a) => a.side === side).reduce((n, a) => n + (a.pick === "yes" ? 2 : a.pick === "mid" ? 1 : 0), 0);
+  const egoScore = score("ego"), selfScore = score("self");
+  const egoRate = Math.round(egoScore / 16 * 100), selfRate = Math.round(selfScore / 16 * 100);
+  const wCnt = {};
+  all.filter((a) => a.side === "ego" && (a.pick === "yes" || a.pick === "mid")).forEach((a) => {
+    if (a.wound) wCnt[a.wound] = (wCnt[a.wound] || 0) + (a.pick === "yes" ? 2 : 1);
+  });
+  const topWounds = Object.keys(wCnt).sort((a, b) => wCnt[b] - wCnt[a]).slice(0, 2);
+  const egoSeen = all.filter((a) => a.side === "ego" && (a.pick === "yes" || a.pick === "mid"));
+  const selfSeen = all.filter((a) => a.side === "self" && (a.pick === "yes" || a.pick === "mid"));
+  const strongLine = egoSeen.length
+    ? "Есть реакции, которые включаются сами, еще до того как ты успеваешь осознать, что произошло. Это автоматическая реакция. Начать замечать ее уже значит, что с этим можно работать и выбирать осознанно."
+    : "В этих ситуациях привычные реакции почти не отозвались. Это тоже результат: возможно, они не про тебя, или проявляются в других обстоятельствах.";
+  const parts = ["Что тебе знакомо", "", strongLine];
+  if (!egoSeen.length && !selfSeen.length) parts.push("", "Ни одна формулировка не отозвалась как «про меня». Это тоже результат: можно вернуться к этому шагу позже.");
+  const W = CONTENT.triangle.wounds;
+  const wounds = topWounds.filter((k) => W[k]);
+  if (egoSeen.length) {
+    parts.push("", "На что обратить внимание", "Чаще всего тебе знакомо: " + (wounds.length ? wounds.map((k) => W[k].name).join(" и ") : "несколько разных привычных способов") + ".");
+    parts.push("", "Эти способы когда-то помогали справляться. Сейчас полезно просто замечать, когда они включаются сами, и спрашивать себя: это еще нужно, или я могу выбрать иначе?");
+    for (const k of wounds) parts.push("", W[k].name.charAt(0).toUpperCase() + W[k].name.slice(1) + ": " + W[k].note);
+  }
+  return {
+    v: 7,
+    egoScore, selfScore, egoRate, selfRate,
+    ego: all.filter((a) => a.side === "ego" && a.pick === "yes").length,
+    self: all.filter((a) => a.side === "self" && a.pick === "yes").length,
+    doubtCount: all.filter((a) => a.pick === "mid").length,
+    topWounds,
+    lead: strongLine,
+    strong: egoSeen.length ? "Чаще всего тебе знакомо: " + (wounds.length ? wounds.map((k) => W[k].name).join(" и ") : "несколько разных привычных способов") + "." : "",
+    attention: "",
+    full: genderize(parts.join("\n"), gender)
+  };
 }

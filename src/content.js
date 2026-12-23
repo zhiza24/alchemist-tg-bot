@@ -19,6 +19,7 @@ export const CONTENT = {
   childhood: loadJson("childhood.json"),
   wheel: loadJson("wheel.json"),
   dialog: loadJson("dialog.json"),
+  triangle: loadJson("triangle.json"),
   bg16: loadJson("background_state.json"),
   betray: loadJson("betray.json"),
   betrayTexts: loadJson("betray_texts.json"),

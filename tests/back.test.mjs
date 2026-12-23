@@ -123,7 +123,13 @@ function mk(id) {
   const store = new MemoryUserStore();
   const t = (text) => handleUpdate({ message: { from: { id }, chat: { id }, text } }, api, store);
   const c = (data) => handleUpdate({ callback_query: { id: "cq", from: { id }, message: { message_id: api.lastMsgId || 1, chat: { id } }, data } }, api, store);
-  const p = (o = 0) => handleUpdate({ poll_answer: { poll_id: api.lastPoll.pollId, user: { id }, option_ids: [o] } }, api, store);
+  const p = (o = 0) => {
+    const last = [...api.log].reverse().find((m) => m.kind !== "delete");
+    const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat()
+      .filter((x) => /^(str|km):\d+:/.test(String(x.callback_data || "")));
+    if (cur.length) return c(cur[Math.min(o, cur.length - 1)].callback_data);
+    return handleUpdate({ poll_answer: { poll_id: api.lastPoll.pollId, user: { id }, option_ids: [o] } }, api, store);
+  };
   const u = () => store.get(id);
   const recent = (n = 4) => api.log.slice(-n).map((m) => m.kind + " " + m.text).join("\n");
   const seen = (re, n = 3) => api.log.slice(-n).some((m) => re.test(m.text || ""));

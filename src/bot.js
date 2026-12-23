@@ -6,6 +6,7 @@ import {
   scoreChildhood,
   scoreRealityWheel,
   scoreDialog,
+  scoreTriangle,
   scoreBg16,
   scoreBetray,
   scoreValues,
@@ -799,16 +800,14 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
     }
 
     case "dialog": {
-      user.activeTest = { id: "dialog", idx: 0, answers: [] };
+      user.activeTest = { id: "dialog", v: 7, idx: 0, answers: [] };
       const de = CONTENT.intro.dialogElder;
-      const intro = CONTENT.dialog.intro.map((p) => genderize(p, g)).join("\n\n");
-      const cap = de.title + "\n\n" + genderize(de.text, g) + "\n\n" + intro;
-      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_fire.jpg"), de.title, "<b>" + escHtml(de.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(de.text, g) + "\n\n" + intro), ikb([[btn((de.btn || "Начать") + " →", "dl:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("scene_fire.jpg"), de.title, "<b>" + escHtml(de.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(de.text, g)), ikb([[btn((de.btn || "Начать") + " →", "dl:start")]]));
     }
 
     case "bg16": {
       user.activeTest = { id: "bg16", phase: "q", idx: 0, answers: [], echo: {}, echoKeys: [], style: {}, deep: [] };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("mirror_hall.jpg"), "Точка А · " + CONTENT.bg16.title, "<b>" + escHtml(("Точка А · " + CONTENT.bg16.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.bg16.intro, g)), ikb([[btn("Начать исследование →", "bg:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("mirror_hall.jpg"), "Точка А · " + CONTENT.bg16.title, "<b>" + escHtml(("Точка А · " + CONTENT.bg16.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.bg16.introLive || CONTENT.bg16.intro, g)), ikb([[btn("Начать исследование →", "bg:start")]]));
     }
 
     case "betray": {
@@ -818,12 +817,12 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
 
     case "values": {
       user.activeTest = { id: "values", phase: "sphere", sphereIdx: 0, goal: "", dIdx: 0, tags: [], eIdx: 0, evidence: {}, started: false };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("values_intro.jpg"), "Точка А · " + CONTENT.values.title, "<b>" + escHtml(("Точка А · " + CONTENT.values.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.values.intro, g)), ikb([[btn("Начать исследование →", "vl:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("values_intro.jpg"), "Точка А · " + CONTENT.values.title, "<b>" + escHtml(CONTENT.values.introTitle.toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.values.introFull, g)), ikb([[btn("Начать исследование →", "vl:start")]]));
     }
 
     case "benefit": {
       user.activeTest = { id: "benefit", phase: "sphere", sphereIdx: 0, goal: "", needs: [], primary: [], qQueue: [], qIdx: 0, answers: [], started: false };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("benefit_intro.jpg"), "Точка А · " + CONTENT.benefit.title, "<b>" + escHtml(("Точка А · " + CONTENT.benefit.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.benefit.intro, g)), ikb([[btn("Начать исследование →", "bf:start")]]));
+      return sendSceneSplit(api, chatId, "photo", mediaPath("benefit_intro.jpg"), "Точка А · " + CONTENT.benefit.title, "<b>" + escHtml(("Точка А · " + CONTENT.benefit.title).toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.benefit.introLive || CONTENT.benefit.intro, g)), ikb([[btn("Перейти к исследованию →", "bf:start")]]));
     }
 
     case "point_a_summary": {
@@ -916,6 +915,11 @@ async function renderStrategyQuestion(api, chatId, user, msgId) {
   const qText = "Твоя стратегия выбора · Вопрос " + (t.idx + 1) + " из " + qs.length + (stageName ? " (" + stageName + ")" : "") + "\n\n" + genderize(q.q || "", g);
   const opts = order.map((origIdx) => genderize(rawOpts[origIdx], g));
   const codes = order.map((origIdx) => keys[origIdx]);
+  if (opts.some((o) => o.length > 100) || qText.length > 300) {
+    // Дословный вариант из игры длиннее 100 знаков — предел опроса Telegram; показываем кнопки с полным текстом.
+    await clearActivePoll(api, chatId, user);
+    return editOrSend(api, chatId, null, qText, ikb(opts.map((o, k) => [btn(o, "str:" + t.idx + ":" + codes[k])])));
+  }
   return sendTestPoll(api, chatId, user, qText, opts, { testId: "strategy", idx: t.idx, codes });
 }
 
@@ -945,6 +949,10 @@ async function renderChildhoodQuestion(api, chatId, user, msgId) {
   const qText = "Истории одного детства · " + (t.idx + 1) + " из " + stories.length + "\n\n" + genderize(s.text, g) + "\n" + genderize(s.question, g);
   const opts = s.options.map((o) => genderize(o.text, g));
   const codes = s.options.map((o) => o.code);
+  if (opts.some((o) => o.length > 100) || qText.length > 300) {
+    await clearActivePoll(api, chatId, user);
+    return editOrSend(api, chatId, null, qText, ikb(opts.map((o, k) => [btn(o, "km:" + t.idx + ":" + codes[k])])));
+  }
   return sendTestPoll(api, chatId, user, qText, opts, { testId: "childhood", idx: t.idx, codes });
 }
 
@@ -1039,31 +1047,45 @@ async function renderWheelReality(api, chatId, user, msgId) {
   }
 }
 
-// ---------- DIALOG (5 TURNS) ----------
+// ---------- DIALOG: «Кто сейчас выбирает» — 16 утверждений из triangle.js живой игры ----------
+const TRI_PICKS = [["Не про меня", "no"], ["Иногда", "mid"], ["Про меня", "yes"]];
+function triKeyboard(idx) {
+  return ikb([TRI_PICKS.map(([label, pick]) => btn(label, "dl:p:" + idx + ":" + pick))]);
+}
+function triQuestionText(idx, g) {
+  const cards = CONTENT.triangle.cards;
+  return "Это про тебя?   " + (idx + 1) + " / " + cards.length + "\n\n" + genderize(cards[idx].t, g);
+}
 async function renderDialogTurn(api, chatId, user, msgId) {
   const t = user.activeTest;
   const g = user.gender || "f";
-  const turns = CONTENT.dialog.turns;
-  if (t.idx >= turns.length) {
-    const res = scoreDialog(t.answers, g, t.picks || null);
+  // Старый незаконченный диалог (5 реплик) начинается заново уже новым тестом.
+  if (!t || t.id !== "dialog" || t.v !== 7 || !Array.isArray(t.answers)) {
+    user.activeTest = { id: "dialog", v: 7, idx: 0, answers: [] };
+    return renderDialogTurn(api, chatId, user, null);
+  }
+  const cards = CONTENT.triangle.cards;
+  if (t.idx >= cards.length) {
+    const res = scoreTriangle(t.answers, g);
     saveResult(user, "dialog", {
       point: "Точка А",
       title: "Кто сейчас выбирает",
       lead: res.lead,
       strong: res.strong,
       attention: res.attention,
-      full: cleanScores(res.full),
-      raw: res
+      full: res.full,
+      raw: { ...res, answers: t.answers.slice() }
     });
     markStepDone(user, "dialog");
     user.navResult = "dialog";
     user.activeTest = null;
-    return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
+    return sendLongResult(api, chatId, msgId, "✦ Итог: Кто сейчас выбирает\n\n" + res.full + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
   }
-  const turn = turns[t.idx];
-  const qText = "Кто сейчас выбирает · " + (t.idx + 1) + " из " + turns.length + "\n" + turn.speaker + ": «" + genderize(turn.text, g) + "»";
-  const opts = turn.options.map((o) => genderize(o.text, g));
-  return sendTestPoll(api, chatId, user, qText, opts, { testId: "dialog", idx: t.idx });
+  if (msgId && t.idx > 0) {
+    return editOrSend(api, chatId, msgId, triQuestionText(t.idx, g), triKeyboard(t.idx));
+  }
+  await api.sendPhoto(chatId, mediaPath(g === "m" ? "triangle_m.jpg" : "triangle_f.jpg"), "");
+  return api.sendMessage(chatId, triQuestionText(t.idx, g), { reply_markup: triKeyboard(t.idx) });
 }
 
 // ---------- BG16 (21 Q + ECHO + 5 STYLE + 9 DEEP) ----------
@@ -1085,9 +1107,9 @@ async function renderBg16(api, chatId, user, msgId) {
       return renderBg16(api, chatId, user, msgId);
     }
     const q = B.questions[t.idx];
-    const qText = "Ведущее фоновое состояние · " + (t.idx + 1) + " из " + B.questions.length + "\nСфера: " + q.sphere + "\n\n" + genderize(q.text, g);
-    const opts = q.options.map((o) => genderize(o.text, g));
-    const codes = q.options.map((o) => o.code);
+    const qText = genderize("Ситуация " + (t.idx + 1) + " из " + B.questions.length + "\n" + q.sphere + (q.short ? "\n" + q.short : "") + "\n\n" + q.text + "\n\nОтвечай быстро: первый отклик честнее обдуманного.", g);
+    const opts = q.options.map((o) => genderize(o.text, g)).concat(["Ни один не подходит"]);
+    const codes = q.options.map((o) => o.code).concat(["SKIP"]);
     return sendTestPoll(api, chatId, user, qText, opts, { testId: "bg16", phase: "q", idx: t.idx, codes });
   }
 
@@ -1188,13 +1210,13 @@ async function renderValuesStep(api, chatId, user, msgId) {
   const V = CONTENT.values;
 
   if (t.phase === "sphere") {
-    const rows = V.spheres.slice(0, 8).map((s, i) => [btn(s.name, "vl:sp:" + i)]);
-    return editOrSend(api, chatId, msgId, "Точка А · Система ценностей\n\n" + V.intro + "\n\nВыбери сферу, которая сейчас для тебя важнее всего:", ikb(rows));
+    const rows = V.spheres.map((s, i) => [btn(s.name, "vl:sp:" + i)]);
+    return editOrSend(api, chatId, msgId, "<b>С ЧЕГО НАЧНЕМ?</b>\n\n" + V.sphereIntro, ikb(rows));
   }
   if (t.phase === "goal") {
     const goals = V.goals[t.sphereIdx] || V.goals[0] || ["Увеличить ясность и результат"];
     const rows = goals.map((gl, i) => [btn(gl, "vl:gl:" + i)]);
-    return editOrSend(api, chatId, msgId, "Система ценностей · Выбери цель в этой сфере:", ikb(rows));
+    return editOrSend(api, chatId, msgId, "<b>КАКОГО РЕЗУЛЬТАТА ТЫ ХОЧЕШЬ?</b>\n\n" + V.goalIntro, ikb(rows));
   }
   if (t.phase === "domains") {
     if (t.dIdx >= V.domains.length) {
@@ -1202,16 +1224,15 @@ async function renderValuesStep(api, chatId, user, msgId) {
       t.eIdx = 0;
       return renderValuesStep(api, chatId, user, msgId);
     }
-    const d = V.domains[t.dIdx];
-    const opts = [
-      { k: "a", text: d.a, tag: d.ta || d.aTag || d.ka || "a" },
-      { k: "b", text: d.b, tag: d.tb || d.bTag || d.kb || "b" }
-    ];
-    if (d.c) opts.push({ k: "c", text: d.c, tag: d.tc || d.cTag || d.kc || "c" });
-    const qText = "Система ценностей · " + (t.dIdx + 1) + " из " + V.domains.length + "\n" + d.n + "\n\n" + genderize(d.q, g);
-    const pollOpts = opts.map((o) => genderize(o.text, g));
-    const keys = opts.map((o) => o.k);
-    return sendTestPoll(api, chatId, user, qText, pollOpts, { testId: "values", phase: "domains", dIdx: t.dIdx, keys });
+    const sp = Math.min(t.sphereIdx || 0, V.spheres.length - 1);
+    const sphereName = V.spheres[sp].name.toLowerCase();
+    const tags = V.choiceTags[t.dIdx];
+    const target = V.sphereOptionTexts[sp] || V.sphereOptionTexts[0];
+    const qText = "Жизненные выборы · " + (t.dIdx + 1) + " из " + V.domains.length + "\n\n" + V.questionFrames[t.dIdx].replace("{sphere}", sphereName) + "\n\nВыбери вариант, который ближе твоему реальному укладу жизни именно в этой сфере.";
+    // В живой игре два варианта могут совпадать по тексту — кнопки, а не опрос (опрос не допускает одинаковых вариантов).
+    await clearActivePoll(api, chatId, user);
+    const rows = tags.map((tag, k) => [btn(genderize(target[tag], g), "vl:d:" + t.dIdx + ":" + k)]);
+    return editOrSend(api, chatId, msgId, qText, ikb(rows));
   }
   if (t.phase === "evidence") {
     if (t.eIdx >= V.evidence.length) {
@@ -1231,7 +1252,8 @@ async function renderValuesStep(api, chatId, user, msgId) {
       return sendLongResult(api, chatId, msgId, "✦ Итог: Система ценностей\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.", ikb([[btn("Дальше по пути →", "st:next")]]), user);
     }
     const ev = V.evidence[t.eIdx];
-    const qText = "Система ценностей · Реальные решения (" + (t.eIdx + 1) + " из " + V.evidence.length + ")\n\n" + genderize(ev.question, g);
+    const spName = (V.spheres[Math.min(t.sphereIdx || 0, V.spheres.length - 1)] || {}).name || "";
+    const qText = ev.title + " · " + (t.eIdx + 1) + " из " + V.evidence.length + "\n\n" + genderize(ev.question.replace("{sphere}", spName.toLowerCase()), g) + (ev.sub ? "\n\n" + ev.sub : "");
     const opts = ev.choices.map((c) => genderize(c.label, g));
     const codes = ev.choices.map((c) => c.code);
     return sendTestPoll(api, chatId, user, qText, opts, { testId: "values", phase: "evidence", eIdx: t.eIdx, codes });
@@ -1245,24 +1267,32 @@ async function renderBenefitStep(api, chatId, user, msgId) {
   const B = CONTENT.benefit;
 
   if (t.phase === "sphere") {
-    const rows = B.spheres.slice(0, 8).map((s, i) => [btn(s.name, "bf:sp:" + i)]);
-    return editOrSend(api, chatId, msgId, "Точка А · Вторичные выгоды\n\n" + B.intro + "\n\nВыбери сферу для исследования:", ikb(rows));
+    const rows = B.spheres.map((s, i) => [btn(s.name + (s.desc ? " — " + s.desc : ""), "bf:sp:" + i)]);
+    return editOrSend(api, chatId, msgId, "ШАГ 1 · ВЫБОР СФЕРЫ\n\n<b>Какого результата ты хочешь достичь?</b>\n\nСначала выбери одну конкретную сферу. Жилье и деньги здесь разделены: это разные запросы.", ikb(rows));
   }
   if (t.phase === "goal") {
     const sp = B.spheres[t.sphereIdx] || B.spheres[0];
     const rows = sp.goals.map((gl, i) => [btn(gl, "bf:gl:" + i)]);
-    return editOrSend(api, chatId, msgId, "Вторичные выгоды · Сфера: " + sp.name + "\nВыбери желаемый результат:", ikb(rows));
+    rows.push([btn("✍️ Сформулировать свой результат", "bf:gl_custom")]);
+    return editOrSend(api, chatId, msgId, "ШАГ 2 · КОНКРЕТНЫЙ РЕЗУЛЬТАТ\n\n<b>Что именно ты хочешь?</b>\n\nНе объясняй пока причины. Назови сам результат.\n\nВыбери один конкретный результат или сформулируй свой.", ikb(rows));
+  }
+  if (t.phase === "needs") {
+    const sel = t.needs || [];
+    const rows = B.needs.map((n) => [btn((sel.includes(n.id) ? "🟢 " : "⚪ ") + n.name + " — " + n.desc, "bf:need:" + n.id)]);
+    if (sel.length >= 1) rows.push([btn("Продолжить →", "bf:need_go")]);
+    const txt = "ШАГ 3 · СМЫСЛ ЖЕЛАНИЯ\n\n<b>Что даст тебе этот результат?</b>\n\nОдно желание может закрывать сразу несколько важных запросов. Выбирай только свои.\n\nПредставь, что желаемое уже стало реальностью. Что изменилось бы для тебя благодаря этому? Выбери все пункты, которые действительно имеют значение." + (sel.length ? "\n\nОтмечено: " + sel.length : "");
+    return editOrSend(api, chatId, msgId, txt, ikb(rows));
   }
   if (t.phase === "primary") {
     const selected = t.primary || [];
-    const rows = B.needs.map((n) => {
+    const rows = B.needs.filter((n) => !(t.needs && t.needs.length) || t.needs.includes(n.id)).map((n) => {
       const on = selected.includes(n.id);
       return [btn((on ? "🟢 " : "⚪ ") + n.name, "bf:nd:" + n.id)];
     });
     if (selected.length >= 1) {
       rows.push([btn("Продолжить (" + selected.length + "/3) →", "bf:nd_go")]);
     }
-    const txt = "Вторичные выгоды · Что даст тебе этот результат?\nМожно выбрать несколько вариантов (до 3) — выбранные отмечаются зеленым кружочком (отмечено: " + selected.length + " из 3):";
+    const txt = "ШАГ 4 · ВАЖНЫЕ СОСТАВЛЯЮЩИЕ\n\n<b>Какие составляющие для тебя важнее всего?</b>\n\nМожно отметить до трех. Одно желание может объединять несколько важных запросов.\n\nКакие из выбранных запросов для тебя наиболее важны? Отметь не больше трех. Они могут быть одинаково значимыми.\n\nВыбрано: " + selected.length + " из 3";
     return editOrSend(api, chatId, msgId, txt, ikb(rows));
   }
   if (t.phase === "questions") {
@@ -1285,6 +1315,11 @@ async function renderBenefitStep(api, chatId, user, msgId) {
     const q = t.qQueue[t.qIdx];
     const qText = "Вторичные выгоды · Вопрос " + (t.qIdx + 1) + " из " + t.qQueue.length + "\n\n" + genderize(q.q, g);
     const opts = [genderize(q.a, g), genderize(q.b, g)];
+    if (opts.some((o) => o.length > 100) || qText.length > 300) {
+      // Длинные варианты не помещаются в опрос Telegram (до 100 знаков) — кнопки с полным текстом.
+      await clearActivePoll(api, chatId, user);
+      return editOrSend(api, chatId, msgId, qText, ikb(opts.map((o, k) => [btn(o, "bf:a:" + t.qIdx + ":" + (k === 0 ? "a" : "b"))])));
+    }
     return sendTestPoll(api, chatId, user, qText, opts, { testId: "benefit", phase: "questions", qIdx: t.qIdx, sides: ["a", "b"] });
   }
 }
@@ -1292,28 +1327,112 @@ async function renderBenefitStep(api, chatId, user, msgId) {
 // ---------- WISH SKY ----------
 async function renderWishGoals(api, chatId, user, msgId) {
   const t = user.activeTest;
+  if (t && (t.phase === "check" || t.phase === "review")) return renderWishCheck(api, chatId, user, msgId);
+  if (t && t.phase === "quantum") {
+    user.awaitingInput = { type: "wish_quantum" };
+    return editOrSend(api, chatId, msgId, "<b>ТОЧКА Б · ПОСЛЕДНЕЕ ЖЕЛАНИЕ</b>\n<b>Квантовое желание</b>\n\n" + genderize("Масштабное, самое заветное — то, о чем ты {мечтал|мечтала} давно. Напиши его.\n\nЯ хочу...", user.gender || "f"), null);
+  }
   const g = user.gender || "f";
-  const monthIds = (user.results.wheel_real && user.results.wheel_real.raw && user.results.wheel_real.raw.monthIds) || [];
-  const spheres = monthIds.length
-    ? CONTENT.wish.spheres.filter((s) => monthIds.includes(s.id))
-    : CONTENT.wish.spheres.slice(0, 4);
-
+  const wr = (user.results.wheel_real && user.results.wheel_real.raw) || {};
+  const monthIds = wr.monthIds || [];
   const chips = [];
-  for (const s of spheres) {
-    chips.push({ text: s.chips[0], sphere: s.name });
-    if (chips.length < 6 && s.chips[1]) chips.push({ text: s.chips[1], sphere: s.name });
+  // Как в wish.js живой игры: для каждой сферы «улучшить в течение месяца» — два пункта с самыми низкими оценками.
+  for (const sid of monthIds) {
+    const sp = CONTENT.wish.spheres.find((x) => x.id === sid);
+    const ks = (CONTENT.wish.criteria || {})[sid] || [];
+    const data = (wr.spheres || []).find((x) => x && x.id === sid) || {};
+    const ratings = Array.isArray(data.ratings) ? data.ratings : [];
+    let crit = ratings.map((v, j) => ({ j, v: Number(v) })).filter((x) => ks[x.j]).sort((x, y) => x.v - y.v).slice(0, 2).map((x) => ks[x.j]);
+    if (!crit.length && sp) crit = [sp.name];
+    for (const c of crit) chips.push({ text: c, sphere: sp ? sp.name : sid });
   }
   t.chips = chips.slice(0, 6);
   const rows = t.chips.map((c, i) => {
     const on = t.selected.includes(c.text);
     return [btn((on ? "🟢 " : "⚪ ") + c.text, "ws:ch:" + i)];
   });
-  rows.push([btn("✎ Написать свою цель", "ws:custom")]);
+  rows.push([btn("Загадать другое желание", "ws:custom")]);
   if (t.selected.length >= 1) {
-    rows.push([btn("Зажечь звезды (" + t.selected.length + "/3) →", "ws:to_quantum")]);
+    rows.push([btn("Дальше: квантовое желание →", "ws:to_quantum")]);
   }
   const chosenTxt = t.selected.length ? "\n\nВыбрано (" + t.selected.length + "/3):\n" + t.selected.map((x, i) => (i + 1) + ". " + x).join("\n") : "";
-  return editOrSend(api, chatId, msgId, "Точка Б · Небо желаний\n\n" + genderize(CONTENT.wish.intro, g) + "\n\nМожно выбрать несколько вариантов (до 3) — выбранные отмечаются зеленым кружочком." + chosenTxt, ikb(rows));
+  return editOrSend(api, chatId, msgId, "<b>СКОРО НАСТУПИТ НОЧЬ</b>\n\n" + CONTENT.wish.nightIntro + "\n\n" + genderize(t.chips.length ? CONTENT.wish.monthIntro : CONTENT.wish.noMonthIntro, g) + chosenTxt, ikb(rows));
+}
+
+// ---------- WISH CHECK (как в wish.js живой игры: проверка каждого желания после квантового) ----------
+const WISH_CHECK_Q = [
+  { k: "steps", t: "Что ты уже {сделал|сделала}, чтобы приблизиться к этому?", o: [["0", "Пока только думаю и мечтаю"], ["1", "{Узнавал|Узнавала}, {искал|искала} информацию"], ["2", "{Пробовал|Пробовала} один-два раза"], ["3", "Делаю шаги регулярно"]] },
+  { k: "why", t: "Почему этого пока нет? Выбери главное", o: [["skill", "Нет навыка, не знаю как"], ["money", "Не хватает денег"], ["time", "Не хватает времени и сил"], ["env", "Окружение не поддерживает"], ["circ", "Обстоятельства не позволяют"], ["duty", "Сдерживают обязательства"], ["fear", "Страшно начать"], ["fail", "Делаю, но пока не получается"], ["start", "Ничего не мешает, просто еще не {начал|начала}"]] },
+  { k: "give", t: "Что ты реально {готов|готова} отдать ради этого?", o: [["time", "Время и силы каждый день"], ["money", "Деньги"], ["comfort", "Привычный комфорт"], ["all", "Все это, если понадобится"], ["none", "Пока ничего, хочу, чтобы сложилось само"]] }
+];
+function wishStarState(a) {
+  const st = Number(a.steps) || 0, ready = a.give && a.give !== "none";
+  if (ready && st >= 1) return { k: "burn", n: "Звезда горит", t: "Ты уже {делал|делала} шаги и {готов|готова} вкладываться. Это желание может стать целью." };
+  if (ready) return { k: "flick", n: "Звезда мерцает", t: "Готовность есть, а первых шагов еще не было. Трекер как раз для них." };
+  if (st >= 1) return { k: "flick", n: "Звезда мерцает", t: "Шаги уже были, но отдавать ради этого сейчас ничего не хочется. Так тоже бывает." };
+  return { k: "far", n: "Далекая звезда", t: "Пока это мечта: шагов еще не было, и вкладываться сейчас не хочется. Пусть светит издалека." };
+}
+function wishSupportPoint(user) {
+  const bg = user.results && user.results.bg16 && user.results.bg16.raw;
+  const id = bg && bg.topLeadCode;
+  if (!id) return null;
+  const map = { NT: "Со мной все в порядке", RZ: "Доверие к жизни", ZH: "Автор своей жизни", SR: "Безопасность", ZS: "Моя ценность не зависит от заслуг", TI: "Могу договариваться" };
+  const position = map[id] || "Есть силы и опора";
+  const line = position === "Автор своей жизни" ? "Ты можешь влиять на путь через собственные решения и посильные действия."
+    : position === "Доверие к жизни" ? "Можно двигаться шаг за шагом, даже если пока не виден весь маршрут."
+    : position === "Безопасность" ? "Сначала найди то, что возвращает тебе опору, и уже из нее выбирай следующий шаг."
+    : position === "Могу договариваться" ? "Твои желания могут становиться предметом ясного разговора и взаимных решений."
+    : position === "Моя ценность не зависит от заслуг" ? "Тебе не нужно заслуживать право хотеть и выбирать важное."
+    : "Ты можешь опираться на себя и на то, что помогает тебе двигаться.";
+  return { position, line };
+}
+async function renderWishCheck(api, chatId, user, msgId) {
+  const t = user.activeTest;
+  const g = user.gender || "f";
+  const goals = user.wishes.goals || [];
+  const c = t.check || (t.check = { i: 0, q: 0, ans: {} });
+  if (t.phase === "review") {
+    const lines = goals.map((x, i) => (i + 1) + ". " + x);
+    const paused = goals.filter((_, i) => (c.ans[i] || {}).decision === "pause");
+    const txt = "<b>ТОЧКА Б · ТВОЙ ВЫБОР</b>\n<b>Твое квантовое желание</b>\n\n" + lines.join("\n") + "\n\n✦ Квантовое желание\n" + (user.wishes.quantum || "") +
+      (paused.length ? "\n\nНа паузе: " + paused.join(" · ") : "") +
+      "\n\nПроверь три целевых желания и квантовое желание. Если нужно, измени формулировку карандашом.";
+    const rows = goals.map((x, i) => [btn("✎ " + (i + 1) + ". " + x.slice(0, 50), "ws:ed:" + i)]);
+    rows.push([btn("✎ Квантовое желание", "ws:ed:q")]);
+    rows.push([btn("Подтвердить выбор →", "ws:confirm")]);
+    return editOrSend(api, chatId, msgId, txt, ikb(rows));
+  }
+  const i = c.i;
+  const a = c.ans[i] || (c.ans[i] = {});
+  const head = "Проверка желания " + (i + 1) + " из " + goals.length + "\n«" + (goals[i] || "") + "»";
+  if (c.q < WISH_CHECK_Q.length) {
+    const Q = WISH_CHECK_Q[c.q];
+    const rows = Q.o.map((o, k) => [btn(genderize(o[1], g), "ws:cq:" + i + ":" + c.q + ":" + k)]);
+    return editOrSend(api, chatId, msgId, head + "\n\n" + genderize(Q.t, g), ikb(rows));
+  }
+  const S = wishStarState(a), ready = a.give && a.give !== "none";
+  const sp = wishSupportPoint(user);
+  const txt = head + "\n\n<b>" + S.n + "</b>\n" + genderize(S.t, g) +
+    (sp ? "\n\nТвоя точка опоры — «" + sp.position + "». " + genderize(sp.line, g) : "") +
+    "\n\n" + (ready ? "Если берешь его в трекер, каждый день будет одно маленькое целевое действие." : "Можно поставить его на паузу до лучших времен и вернуться к нему, когда захочется.");
+  return editOrSend(api, chatId, msgId, txt, ikb([[btn("Беру в трекер", "ws:dec:" + i + ":track")], [btn("Пусть пока постоит на паузе", "ws:dec:" + i + ":pause")]]));
+}
+function finishWish(user) {
+  const t = user.activeTest || {};
+  const c = t.check || { ans: {} };
+  const goals = user.wishes.goals || [];
+  const check = goals.map((x, i) => { const a = c.ans[i] || {}; return { text: x, steps: a.steps, why: a.why, give: a.give, star: wishStarState(a).k, decision: a.decision || "track" }; });
+  saveResult(user, "wish", {
+    point: "Точка Б",
+    title: "Небо желаний",
+    lead: "Квантовое желание: «" + user.wishes.quantum + "»",
+    strong: "Цели на месяц: " + goals.join(" · "),
+    attention: "Эти 3 цели и квантовое желание переходят в твои 12 недель.",
+    full: "Квантовое желание: «" + user.wishes.quantum + "»\n\nЦели на месяц:\n" + goals.map((x, i) => (i + 1) + ". " + x + (check[i].decision === "pause" ? " (на паузе)" : "")).join("\n"),
+    raw: { check }
+  });
+  markStepDone(user, "wish");
+  user.activeTest = null;
 }
 
 // ---------- AFTER SKY (5 LAYERS) ----------
@@ -2046,19 +2165,13 @@ async function handleUpdateCore(update, api, store) {
           }
           await renderWheelReality(api, userId, user, null);
         }
-      } else if (ap.testId === "dialog" && t && t.id === "dialog" && t.idx === ap.idx) {
-        const opt = CONTENT.dialog.turns[t.idx] && CONTENT.dialog.turns[t.idx].options[chosen];
-        if (opt) {
-          t.answers.push(opt.state);
-          (t.picks = t.picks || []).push(chosen);
-          t.idx += 1;
-          await editOrSend(api, userId, null, genderize(opt.outcome, g), ikb([[btn("Дальше →", "dl:next")]]));
-        }
+      } else if (ap.testId === "dialog" && t && t.id === "dialog") {
+        // Старые опросы прежнего диалога больше не используются.
       } else if (ap.testId === "bg16" && t && t.id === "bg16") {
         if (ap.phase === "q" && t.phase === "q" && t.idx === ap.idx) {
           const code = ap.codes && ap.codes[chosen];
           if (code) {
-            t.answers.push(code);
+            t.answers.push(code === "SKIP" ? null : code);
             t.idx += 1;
             await renderBg16(api, userId, user, null);
           }
@@ -2088,9 +2201,15 @@ async function handleUpdateCore(update, api, store) {
         if (ap.phase === "domains" && t.phase === "domains" && t.dIdx === ap.dIdx) {
           const choice = ap.keys && ap.keys[chosen];
           if (choice) {
-            const d = CONTENT.values.domains[t.dIdx];
-            const tag = choice === "a" ? (d.va || d.n) : choice === "b" ? (d.vb || d.n) : (d.vc || d.n);
-            t.tags.push(tag);
+            if (ap.v2) {
+              const sp = Math.min(t.sphereIdx || 0, CONTENT.values.spheres.length - 1);
+              t.tags.push(choice);
+              (t.texts = t.texts || []).push(CONTENT.values.sphereOptionTexts[sp][choice]);
+            } else {
+              const d = CONTENT.values.domains[t.dIdx];
+              const tag = choice === "a" ? (d.va || d.n) : choice === "b" ? (d.vb || d.n) : (d.vc || d.n);
+              t.tags.push(tag);
+            }
             t.dIdx += 1;
             await renderValuesStep(api, userId, user, null);
           }
@@ -2401,7 +2520,7 @@ async function handleUpdateCore(update, api, store) {
             t.curAvg = avg;
             t.phase = "term";
           } else {
-            t.spheres.push({ id: sp.id, name: sp.name, avg, improve: false, term: null });
+            t.spheres.push({ id: sp.id, name: sp.name, avg, improve: false, term: null, ratings: (t.curRatings || []).slice() });
             t.sIdx += 1;
             t.qIdx = 0;
             t.curRatings = [];
@@ -2414,7 +2533,7 @@ async function handleUpdateCore(update, api, store) {
         const t = user.activeTest;
         if (t && t.id === "wheel_real" && t.phase === "term") {
           const sp = CONTENT.wheel.spheres[t.sIdx];
-          t.spheres.push({ id: sp.id, name: sp.name, avg: t.curAvg, improve: true, term });
+          t.spheres.push({ id: sp.id, name: sp.name, avg: t.curAvg, improve: true, term, ratings: (t.curRatings || []).slice() });
           t.sIdx += 1;
           t.qIdx = 0;
           t.curRatings = [];
@@ -2426,18 +2545,17 @@ async function handleUpdateCore(update, api, store) {
       // Dialog
       else if (data === "dl:start") {
         await renderDialogTurn(api, chatId, user, msgId);
-      } else if (data.startsWith("dl:a:")) {
-        const [, , idxStr, optStr] = data.split(":");
+      } else if (data.startsWith("dl:p:")) {
+        const [, , idxStr, pick] = data.split(":");
         const t = user.activeTest;
-        if (t && t.id === "dialog" && Number(idxStr) === t.idx) {
-          const opt = CONTENT.dialog.turns[t.idx].options[Number(optStr)];
-          t.answers.push(opt.state);
-          (t.picks = t.picks || []).push(Number(optStr));
+        if (t && t.id === "dialog" && t.v === 7 && Number(idxStr) === t.idx && ["no", "mid", "yes"].includes(pick)) {
+          t.answers.push(pick);
           t.idx += 1;
-          await editOrSend(api, chatId, msgId, genderize(opt.outcome, g), ikb([[btn("Дальше →", "dl:next")]]));
+          // Следующее утверждение — в том же сообщении, картинка героя остается сверху.
+          await renderDialogTurn(api, chatId, user, t.idx < CONTENT.triangle.cards.length ? msgId : null);
         }
-      } else if (data === "dl:next") {
-        await renderDialogTurn(api, chatId, user, msgId);
+      } else if (data === "dl:next" || data.startsWith("dl:a:")) {
+        await renderDialogTurn(api, chatId, user, null);
       }
 
       // BG16
@@ -2498,6 +2616,19 @@ async function handleUpdateCore(update, api, store) {
           user.activeTest.started = true;
           await renderValuesStep(api, chatId, user, null);
         }
+      } else if (data.startsWith("vl:d:")) {
+        const [, , dIdxStr, kStr] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "values" && t.phase === "domains" && Number(dIdxStr) === t.dIdx) {
+          const tag = (CONTENT.values.choiceTags[t.dIdx] || [])[Number(kStr)];
+          if (tag) {
+            const sp = Math.min(t.sphereIdx || 0, CONTENT.values.spheres.length - 1);
+            t.tags.push(tag);
+            (t.texts = t.texts || []).push(CONTENT.values.sphereOptionTexts[sp][tag]);
+            t.dIdx += 1;
+            await renderValuesStep(api, chatId, user, msgId);
+          }
+        }
       } else if (data.startsWith("vl:sp:")) {
         const t = user.activeTest;
         if (t && t.id === "values") {
@@ -2554,6 +2685,30 @@ async function handleUpdateCore(update, api, store) {
         if (t && t.id === "benefit") {
           const sp = CONTENT.benefit.spheres[t.sphereIdx] || CONTENT.benefit.spheres[0];
           t.goal = sp.goals[Number(data.split(":")[2])] || sp.goals[0];
+          t.needs = [];
+          t.primary = [];
+          t.phase = "needs";
+          await renderBenefitStep(api, chatId, user, msgId);
+        }
+      } else if (data === "bf:gl_custom") {
+        const t = user.activeTest;
+        if (t && t.id === "benefit" && t.phase === "goal") {
+          user.awaitingInput = { type: "benefit_custom_goal" };
+          await api.sendMessage(chatId, "Мой конкретный результат\n\nНапиши, чего именно хочешь:");
+        }
+      } else if (data.startsWith("bf:need:")) {
+        const nid = data.split(":")[2];
+        const t = user.activeTest;
+        if (t && t.id === "benefit" && t.phase === "needs") {
+          t.needs = t.needs || [];
+          if (t.needs.includes(nid)) t.needs = t.needs.filter((x) => x !== nid);
+          else t.needs.push(nid);
+          await renderBenefitStep(api, chatId, user, msgId);
+        }
+      } else if (data === "bf:need_go") {
+        const t = user.activeTest;
+        if (t && t.id === "benefit" && t.phase === "needs" && (t.needs || []).length >= 1) {
+          t.primary = (t.primary || []).filter((x) => t.needs.includes(x));
           t.phase = "primary";
           await renderBenefitStep(api, chatId, user, msgId);
         }
@@ -2561,8 +2716,22 @@ async function handleUpdateCore(update, api, store) {
         const nid = data.split(":")[2];
         const t = user.activeTest;
         if (t && t.id === "benefit" && t.phase === "primary") {
+          if (Array.isArray(t.needs) && t.needs.length && !t.needs.includes(nid)) return;
           if (t.primary.includes(nid)) t.primary = t.primary.filter((x) => x !== nid);
           else if (t.primary.length < 3) t.primary.push(nid);
+          await renderBenefitStep(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("bf:a:")) {
+        const [, , qIdxStr, ans] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "benefit" && t.phase === "questions" && Number(qIdxStr) === t.qIdx && (ans === "a" || ans === "b")) {
+          const curQ = t.qQueue[t.qIdx];
+          t.answers.push(ans);
+          if (curQ && curQ.br) {
+            const f = ans === "a" ? curQ.br.fa : curQ.br.fb;
+            if (f) t.qQueue.splice(t.qIdx + 1, 0, { id: curQ.id + "_2", q: f.q, a: f.a, b: f.b });
+          }
+          t.qIdx += 1;
           await renderBenefitStep(api, chatId, user, msgId);
         }
       } else if (data === "bf:nd_go") {
@@ -2573,7 +2742,11 @@ async function handleUpdateCore(update, api, store) {
             const br = CONTENT.benefit.branches[nid];
             if (br) qQueue.push({ id: "need_" + nid + "_1", q: br.q, a: br.a, b: br.b, br });
           }
-          for (const cqItem of CONTENT.benefit.crossQuestions) qQueue.push(cqItem);
+          const Bf = CONTENT.benefit;
+          const needNames = t.primary.map((nid) => ((Bf.needs.find((n) => n.id === nid) || {}).name || nid).toLowerCase()).join(" и ");
+          qQueue.push({ ...Bf.crossAlternative, q: Bf.crossAlternative.q.replace("{needs}", needNames) });
+          qQueue.push({ ...Bf.crossCost });
+          qQueue.push({ ...(Bf.behaviorBySphere[String(t.sphereIdx)] || Bf.behaviorBySphere["1"]) });
           t.qQueue = qQueue;
           t.qIdx = 0;
           t.phase = "questions";
@@ -2596,6 +2769,48 @@ async function handleUpdateCore(update, api, store) {
       }
 
       // Wish sky
+      else if (data.startsWith("ws:cq:")) {
+        const [, , iS, qS, kS] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "wish" && t.phase === "check" && t.check && Number(iS) === t.check.i && Number(qS) === t.check.q) {
+          const Q = WISH_CHECK_Q[t.check.q];
+          const o = Q && Q.o[Number(kS)];
+          if (o) {
+            const a = t.check.ans[t.check.i] || (t.check.ans[t.check.i] = {});
+            a[Q.k] = o[0];
+            t.check.q += 1;
+            await renderWishCheck(api, chatId, user, msgId);
+          }
+        }
+      } else if (data.startsWith("ws:dec:")) {
+        const [, , iS, v] = data.split(":");
+        const t = user.activeTest;
+        if (t && t.id === "wish" && t.phase === "check" && t.check && Number(iS) === t.check.i && t.check.q >= WISH_CHECK_Q.length && (v === "track" || v === "pause")) {
+          (t.check.ans[t.check.i] || (t.check.ans[t.check.i] = {})).decision = v;
+          t.check.i += 1;
+          t.check.q = 0;
+          if (t.check.i >= (user.wishes.goals || []).length) t.phase = "review";
+          await renderWishCheck(api, chatId, user, msgId);
+        }
+      } else if (data.startsWith("ws:ed:")) {
+        const t = user.activeTest;
+        if (t && t.id === "wish" && t.phase === "review") {
+          const which = data.slice(6);
+          user.awaitingInput = { type: "wish_edit", which };
+          await api.sendMessage(chatId, (which === "q" ? "Квантовое желание" : "Целевое желание") + "\nТвоя формулировка\n\nНапиши новую формулировку одним сообщением:");
+        }
+      } else if (data === "ws:confirm") {
+        const t = user.activeTest;
+        if (t && t.id === "wish" && t.phase === "review") {
+          const goals = user.wishes.goals || [];
+          finishWish(user);
+          await api.sendMessage(chatId,
+            "<b>ТОЧКА Б</b>\n<b>Выбор сохранен</b>\n\nКвантовое желание:\n«" + user.wishes.quantum + "»\n\nЦели на месяц:\n" + goals.map((x, i) => (i + 1) + ". " + x).join("\n") + "\n\nСохранено в твоем Дневнике.",
+            { reply_markup: ikb([[btn("Открыть Твою карту пути →", "st:next")]]) }
+          );
+        }
+      }
+
       else if (data.startsWith("ws:ch:")) {
         const t = user.activeTest;
         if (t && t.id === "wish" && t.chips) {
@@ -2613,8 +2828,9 @@ async function handleUpdateCore(update, api, store) {
         const t = user.activeTest;
         if (t && t.id === "wish" && t.selected.length >= 1) {
           user.wishes.goals = t.selected.slice(0, 3);
+          t.phase = "quantum";
           user.awaitingInput = { type: "wish_quantum" };
-          await editOrSend(api, chatId, msgId, "<b>✦ ЦЕЛИ НА МЕСЯЦ ЗАЖЖЕНЫ</b>\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n") + "\n\n" + genderize(CONTENT.wish.quantumPrompt, g), null);
+          await editOrSend(api, chatId, msgId, "<b>ТОЧКА Б · ПОСЛЕДНЕЕ ЖЕЛАНИЕ</b>\n<b>Квантовое желание</b>\n\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n") + "\n\n" + genderize("Масштабное, самое заветное — то, о чем ты {мечтал|мечтала} давно. Напиши его.\n\nЯ хочу...", g), null);
         }
       }
 
@@ -2965,6 +3181,16 @@ async function handleUpdateCore(update, api, store) {
             reply_markup: ikb(characterCreatedRows())
           });
         }
+      } else if (aw.type === "benefit_custom_goal") {
+        user.awaitingInput = null;
+        const t = user.activeTest;
+        if (t && t.id === "benefit" && t.phase === "goal") {
+          t.goal = noYo(text).slice(0, 160);
+          t.needs = [];
+          t.primary = [];
+          t.phase = "needs";
+          await renderBenefitStep(api, chatId, user, null);
+        }
       } else if (aw.type === "wish_custom_goal") {
         user.awaitingInput = null;
         if (user.activeTest && user.activeTest.id === "wish" && user.activeTest.selected.length < 3) {
@@ -2974,20 +3200,19 @@ async function handleUpdateCore(update, api, store) {
       } else if (aw.type === "wish_quantum") {
         user.wishes.quantum = noYo(text).slice(0, 240);
         user.awaitingInput = null;
-        user.activeTest = null;
-        saveResult(user, "wish", {
-          point: "Точка Б",
-          title: "Небо желаний",
-          lead: "Квантовое желание: «" + user.wishes.quantum + "»",
-          strong: "Цели на месяц: " + user.wishes.goals.join(" · "),
-          attention: "Эти 3 цели и квантовое желание переходят в твои 12 недель.",
-          full: "Квантовое желание: «" + user.wishes.quantum + "»\n\nЦели на месяц:\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n")
-        });
-        markStepDone(user, "wish");
-        await api.sendMessage(chatId,
-          "✦ Твое Небо желаний зажжено!\n\nГлавное, квантовое желание:\n«" + user.wishes.quantum + "»\n\nТри цели на месяц:\n" + user.wishes.goals.map((x, i) => (i + 1) + ". " + x).join("\n"),
-          { reply_markup: ikb([[btn("Открыть Твою карту пути →", "st:next")]]) }
-        );
+        if (!user.activeTest || user.activeTest.id !== "wish") user.activeTest = { id: "wish", phase: "check", selected: (user.wishes.goals || []).slice() };
+        user.activeTest.phase = "check";
+        user.activeTest.check = { i: 0, q: 0, ans: {} };
+        await renderWishCheck(api, chatId, user, null);
+      } else if (aw.type === "wish_edit") {
+        user.awaitingInput = null;
+        const t = user.activeTest;
+        if (t && t.id === "wish" && t.phase === "review") {
+          const v = noYo(text).slice(0, 240);
+          if (aw.which === "q") user.wishes.quantum = v;
+          else if (user.wishes.goals[Number(aw.which)] !== undefined) user.wishes.goals[Number(aw.which)] = v.slice(0, 160);
+          await renderWishCheck(api, chatId, user, null);
+        }
       } else if (aw.type === "s2_gratitude") {
         user.stage2.gratitudes.push({ text: noYo(text).slice(0, 500), at: Date.now() });
         user.awaitingInput = null;

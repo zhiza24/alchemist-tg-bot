@@ -159,6 +159,26 @@ async function answerPoll(optIdx = 0) {
   }, api, store);
 }
 
+
+async function answerBenefit() {
+  const inl = api.lastInline || [];
+  const last = [...api.log].reverse().find((m) => m.kind !== "delete" && m.kind !== "edit" || m.kind === "edit");
+  const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat();
+  const b = cur.find((x) => String(x.callback_data || "").startsWith("bf:a:"));
+  if (b) return click(b.callback_data);
+  return answerPoll(0);
+}
+
+
+async function answerPollOrBtn(optIdx, apiX = api, clickX = click, storeX = store, uid = UID) {
+  const last = [...apiX.log].reverse().find((m) => m.kind !== "delete");
+  const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat()
+    .filter((x) => /^(str|km):\d+:/.test(String(x.callback_data || "")));
+  if (cur.length) return clickX(cur[Math.min(optIdx, cur.length - 1)].callback_data);
+  const pollId = apiX.lastPoll.pollId;
+  return handleUpdate({ poll_answer: { poll_id: pollId, user: { id: uid }, option_ids: [optIdx] } }, apiX, storeX);
+}
+
 // --- STAGE 1 FULL WALKTHROUGH ---
 await sendText("/start");
 await click("st:go_init");
@@ -172,13 +192,13 @@ await click("st:done_hero"); // cards intro (Твой путь начинает�
 await click("card:open"); // 5 roads album + full Дар/Трудность + clean poll
 await click("card:pick:2"); // Горный перевал
 await click("st:next"); // strategy: Туман (1-3) -> Мост (4-7) -> Костер (8-10) -> Заставка Старца -> Итог
-for (let i = 0; i < 3; i++) await answerPoll(i % 4);
-for (let i = 3; i < 7; i++) await answerPoll(i % 4);
-for (let i = 7; i < 10; i++) await answerPoll(i % 4);
+for (let i = 0; i < 3; i++) await answerPollOrBtn(i % 4);
+for (let i = 3; i < 7; i++) await answerPollOrBtn(i % 4);
+for (let i = 7; i < 10; i++) await answerPollOrBtn(i % 4);
 await click("str:result"); // после видео Старца у костра
 await click("st:next"); // childhood intro
 await click("km:start");
-for (let i = 0; i < 8; i++) await answerPoll(i % 6);
+for (let i = 0; i < 8; i++) await answerPollOrBtn(i % 6);
 await click("st:next"); // breath
 await click("st:done_breath"); // cutscene
 await click("st:done_cutscene"); // wheel_init intro
@@ -193,10 +213,7 @@ for (let s = 0; s < 8; s++) {
 }
 await click("st:next"); // dialog intro
 await click("dl:start");
-for (let i = 0; i < 5; i++) {
-  await answerPoll(0);
-  await click("dl:next");
-}
+for (let i = 0; i < 16; i++) await click("dl:p:" + i + ":" + ["no", "mid", "yes"][i % 3]);
 await click("st:next"); // bg16 intro
 await click("bg:start");
 for (let i = 0; i < 21; i++) await answerPoll(i % 8); // 21 situations
@@ -215,12 +232,15 @@ await click("st:next"); // values intro (фото-заставка)
 await click("vl:start");
 await click("vl:sp:0");
 await click("vl:gl:0");
-for (let i = 0; i < 12; i++) await answerPoll(0);
+for (let i = 0; i < 12; i++) await click("vl:d:" + i + ":0");
 for (let i = 0; i < 3; i++) await answerPoll(0);
 await click("st:next"); // benefit intro (фото-заставка)
 await click("bf:start");
 await click("bf:sp:0");
 await click("bf:gl:0");
+await click("bf:need:freedom");
+await click("bf:need:safety");
+await click("bf:need_go");
 assert.ok(api.lastInline.every((row) => row.length === 1), "Вторичные выгоды: потребности должны идти по 1 кнопке в ряд без обрезки");
 assert.ok(api.lastInline[0][0].text.startsWith("⚪ "), "Невыбранные потребности отмечены белым кружочком");
 await click("bf:nd:freedom");
@@ -228,7 +248,7 @@ assert.ok(api.lastInline.some((r) => r[0].text.startsWith("🟢 ")), "Выбра
 await click("bf:nd:safety");
 await click("bf:nd_go");
 // 2 primary needs * 2 branch Qs + 3 cross Qs = 7 native polls
-for (let i = 0; i < 7; i++) await answerPoll(0);
+for (let i = 0; i < 9; i++) await answerBenefit();
 await click("st:next"); // point_a_summary
 await click("st:done_pa"); // point_b_intro
 await click("st:done_pbi"); // wish
@@ -238,8 +258,14 @@ await click("ws:custom");
 await sendText("Выпустить авторский продукт в своем ритме");
 await click("ws:to_quantum");
 await sendText("Жить в ясности, изобилии и свободном творчестве");
+for (let w = 0; w < 3; w++) {
+  for (let q = 0; q < 3; q++) await click("ws:cq:" + w + ":" + q + ":1");
+  await click("ws:dec:" + w + ":track");
+}
+await click("ws:confirm");
 await click("st:next"); // after_sky (5 layers)
 for (let i = 0; i < 4; i++) await click("as:next");
+await click("as:ch:step");
 await click("as:done"); // stage1_done (synthesis)
 
 let user = await store.get(UID);
@@ -247,8 +273,8 @@ assert.equal(user.completedSteps.length, STAGE1_STEPS.length - 1, "Пройде�
 assert.ok(Object.keys(user.results).length >= 10, "Собрана накопительная таблица результатов");
 assert.equal(user.wishes.goals.length, 3, "Сохранены 3 цели");
 assert.ok(user.wishes.quantum.includes("изобилии"), "Сохранено квантовое желание");
-assert.ok(api.pollCount >= 100, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
-assert.ok(api.deletedIds.length >= 100, "Отвеченные опросы автоматически удаляются (" + api.deletedIds.length + ")");
+assert.ok(api.pollCount >= 85, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
+assert.ok(api.deletedIds.length >= 85, "Отвеченные опросы автоматически удаляются (" + api.deletedIds.length + ")");
 assert.ok(api.editCount >= 30, "Кнопочные экраны обновляют сообщения на месте (" + api.editCount + ")");
 console.log("✓ Этап 1 пройден целиком: " + Object.keys(user.results).length + " блоков в таблице, " + api.pollCount + " нативных опросов, " + api.deletedIds.length + " автоудалений, " + api.editCount + " обновлений на месте");
 
@@ -699,7 +725,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
     wheel_init: ["scene_architect3.jpg", "wi:start", CONTENT.intro.architectIntro.title],
     wheel_real: ["scene_architect3.jpg", "wr:start", CONTENT.intro.architectReality.title],
     dialog: ["scene_fire.jpg", "dl:start", CONTENT.intro.dialogElder.title],
-    values: ["values_intro.jpg", "vl:start", CONTENT.values.title],
+    values: ["values_intro.jpg", "vl:start", CONTENT.values.introTitle],
     benefit: ["benefit_intro.jpg", "bf:start", CONTENT.benefit.title],
     childhood: ["fire_camp.jpg", "km:start", CONTENT.childhood.title],
     bg16: ["mirror_hall.jpg", "bg:start", CONTENT.bg16.title],
@@ -736,7 +762,13 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   const U6 = 777006;
   const t6 = (text) => handleUpdate({ message: { from: { id: U6 }, chat: { id: U6 }, text } }, api6, store6);
   const c6 = (data) => handleUpdate({ callback_query: { id: "cq6", from: { id: U6 }, message: { message_id: api6.lastMsgId || 1, chat: { id: U6 } }, data } }, api6, store6);
-  const p6 = (optIdx = 0) => handleUpdate({ poll_answer: { poll_id: api6.lastPoll.pollId, user: { id: U6 }, option_ids: [optIdx] } }, api6, store6);
+  const p6 = (optIdx = 0) => {
+    const last = [...api6.log].reverse().find((m) => m.kind !== "delete");
+    const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat()
+      .filter((x) => /^(str|km):\d+:/.test(String(x.callback_data || "")));
+    if (cur.length) return c6(cur[Math.min(optIdx, cur.length - 1)].callback_data);
+    return handleUpdate({ poll_answer: { poll_id: api6.lastPoll.pollId, user: { id: U6 }, option_ids: [optIdx] } }, api6, store6);
+  };
   const last6 = () => api6.log[api6.log.length - 1];
   const stepOf = async (id) => (await store6.get(U6)).stepIndex === STAGE1_STEPS.findIndex((st) => st.id === id);
   await t6("/start");
@@ -767,11 +799,11 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await p6(3);
   assert.ok(api6.log.at(-3).kind === "photo" && api6.log.at(-3).file.endsWith("/scene_bridge.jpg"), "Перед вопросом 4 должна показаться сцена Мост над пропастью");
   assert.equal(cbs(api6.log.at(-2)).length, 0);
-  assert.ok(last6().kind === "poll" && last6().text.includes("Вопрос 4"), "Под сценой Моста сразу вопрос 4");
+  assert.ok((last6().kind === "poll" || cbs(last6()).some((c) => /^str:\d+:/.test(c))) && last6().text.includes("Вопрос 4"), "Под сценой Моста сразу вопрос 4");
   for (let i = 3; i < 7; i++) await p6(i % 4);
   assert.ok(api6.log.at(-3).kind === "photo" && api6.log.at(-3).file.endsWith("/fire_camp.jpg"), "Перед вопросом 8 должна показаться сцена Костер со Старцем");
   assert.equal(cbs(api6.log.at(-2)).length, 0);
-  assert.ok(last6().kind === "poll" && last6().text.includes("Вопрос 8"), "Под сценой Костра сразу вопрос 8");
+  assert.ok((last6().kind === "poll" || cbs(last6()).some((c) => /^str:\d+:/.test(c))) && last6().text.includes("Вопрос 8"), "Под сценой Костра сразу вопрос 8");
   for (let i = 7; i < 10; i++) await p6(i % 4);
   assert.ok(last6().kind === "send" && api6.log.at(-2).kind === "video" && cbs(last6()).includes("str:result"), "После 10 вопроса стратегии должно уйти видео Старца с кнопкой str:result");
   await c6("str:result");
@@ -795,7 +827,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c6("st:next"); // dialog intro
   assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/scene_fire.jpg") && last6().kind === "send" && cbs(last6()).includes("dl:start"), "Диалог должен начинаться с фото-заставки Старца у костра");
   await c6("dl:start");
-  for (let i = 0; i < 5; i++) { await p6(0); await c6("dl:next"); }
+  for (let i = 0; i < 16; i++) await c6("dl:p:" + i + ":" + ["no", "mid", "yes"][i % 3]);
   await c6("st:next");
   await c6("bg:start");
   for (let i = 0; i < 21; i++) await p6(i % 8);
@@ -816,7 +848,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   await c6("vl:start");
   await c6("vl:sp:0");
   await c6("vl:gl:0");
-  for (let i = 0; i < 12 + 3; i++) await p6(0);
+  for (let i = 0; i < 12; i++) await c6("vl:d:" + i + ":0"); for (let i = 0; i < 3; i++) await p6(0);
   await c6("st:next"); // benefit intro
   assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/benefit_intro.jpg") && last6().kind === "send" && cbs(last6()).includes("bf:start"), "Вторичные выгоды должны начинаться с фото-заставки");
   await t6("/back");
@@ -824,7 +856,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   if (cbs(last6()).includes("vl:start")) await c6("vl:start");
   await c6("vl:sp:0");
   await c6("vl:gl:0");
-  for (let i = 0; i < 12 + 3; i++) await p6(0);
+  for (let i = 0; i < 12; i++) await c6("vl:d:" + i + ":0"); for (let i = 0; i < 3; i++) await p6(0);
   await c6("st:next");
   await c6("bf:start");
   assert.ok(cbs(last6()).includes("bf:sp:0"), "bf:start должен открыть выбор сферы");
@@ -833,9 +865,15 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   assert.equal(((await store6.get(U6)).overlayMsgIds || []).length, 0, "Закрытие книги убирает меню");
   await c6("bf:sp:0");
   await c6("bf:gl:0");
+  await c6("bf:need:freedom");
+  await c6("bf:need_go");
   await c6("bf:nd:freedom");
   await c6("bf:nd_go");
-  for (let i = 0; i < 20 && (await store6.get(U6)).activeTest; i++) await p6(0);
+  for (let i = 0; i < 20 && (await store6.get(U6)).activeTest; i++) {
+    const last6m = [...api6.log].reverse().find((m) => m.kind !== "delete");
+    const bb = ((last6m && last6m.extra && last6m.extra.reply_markup && last6m.extra.reply_markup.inline_keyboard) || []).flat().find((x) => String(x.callback_data || "").startsWith("bf:a:"));
+    if (bb) await c6(bb.callback_data); else await p6(0);
+  }
   assert.ok((await store6.get(U6)).results.benefit, "Вторичные выгоды не завершились");
   n = api6.log.length;
   await c6("bf:start");
@@ -1033,7 +1071,13 @@ console.log("\nВСЕ АВТОТЕСТЫ ПРОЙДЕНЫ УСПЕШНО!");
   const UR = 777011;
   const tR = (text) => handleUpdate({ message: { from: { id: UR }, chat: { id: UR }, text } }, apiR, storeR);
   const cR = (data) => handleUpdate({ callback_query: { id: "cqr", from: { id: UR }, message: { message_id: apiR.lastMsgId || 1, chat: { id: UR } }, data } }, apiR, storeR);
-  const pR = (optIdx = 0) => handleUpdate({ poll_answer: { poll_id: apiR.lastPoll.pollId, user: { id: UR }, option_ids: [optIdx] } }, apiR, storeR);
+  const pR = (optIdx = 0) => {
+    const last = [...apiR.log].reverse().find((m) => m.kind !== "delete");
+    const cur = ((last && last.extra && last.extra.reply_markup && last.extra.reply_markup.inline_keyboard) || []).flat()
+      .filter((x) => /^(str|km):\d+:/.test(String(x.callback_data || "")));
+    if (cur.length) return cR(cur[Math.min(optIdx, cur.length - 1)].callback_data);
+    return handleUpdate({ poll_answer: { poll_id: apiR.lastPoll.pollId, user: { id: UR }, option_ids: [optIdx] } }, apiR, storeR);
+  };
   const lastR = () => apiR.log.at(-1);
   await tR("/start");
   await cR("st:go_init");
