@@ -186,6 +186,11 @@ export class TelegramApi {
     return this.callMultipart("sendDocument", { chat_id: chatId, caption: noYo(caption).slice(0, 1000), ...extra }, "document", filePath);
   }
 
+  async sendSticker(chatId, filePath, extra = {}) {
+    if (!fs.existsSync(filePath)) return null;
+    return this.callMultipart("sendSticker", { chat_id: chatId, ...extra }, "sticker", filePath);
+  }
+
 
   async sendChatAction(chatId, action) {
     try {

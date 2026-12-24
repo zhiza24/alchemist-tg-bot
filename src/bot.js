@@ -819,7 +819,17 @@ async function showCurrentStep(api, chatId, user, editMsgId = null) {
 
     case "childhood": {
       user.activeTest = { id: "childhood", idx: 0, answers: [] };
-      return sendSceneSplit(api, chatId, "photo", mediaPath("fire_camp.jpg"), CONTENT.childhood.title, "<b>" + escHtml(CONTENT.childhood.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.childhood.intro, g)), ikb([[btn("Начать →", "km:start")]]));
+      const caption = "<b>" + escHtml(CONTENT.childhood.title.toUpperCase()) + "</b>\n\n" + escHtml(genderize(CONTENT.childhood.intro, g));
+      const kb = ikb([[btn("Начать →", "km:start")]]);
+      const topS = mediaPath("elder_split_top.webp");
+      const botS = mediaPath("elder_split_bottom.webp");
+      if (fs.existsSync(topS) && fs.existsSync(botS)) {
+        await api.sendSticker(chatId, topS);
+        const msg = await api.sendMessage(chatId, caption, { parse_mode: "HTML", reply_markup: kb });
+        await api.sendSticker(chatId, botS);
+        return msg;
+      }
+      return sendSceneSplit(api, chatId, "photo", mediaPath("fire_camp.jpg"), CONTENT.childhood.title, caption, kb);
     }
 
     case "breath": {
