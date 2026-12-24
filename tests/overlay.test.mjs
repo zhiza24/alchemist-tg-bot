@@ -65,9 +65,9 @@ await c("st:done_cards");
 await t("/back");
 s = await u();
 assert.equal(s.navView, "card_done", "Назад возвращает шаг после выбора дороги");
-await t("/start");
+await t("Продолжить путь");
 s = await u();
-assert.equal(s.navView, "card_done", "/start на шаге после выбора дороги не отбрасывает к выбору дороги");
+assert.equal(s.navView, "card_done", "«Продолжить путь» на шаге после выбора дороги не отбрасывает к выбору дороги");
 assert.ok(api.log.slice(-1)[0].text.includes("Твой путь определен"), api.log.slice(-1)[0].text.slice(0, 80));
 
 for (const f of ["../src/bot.js", "./overlay.test.mjs"]) assert.equal(/[\u0451\u0401]/.test(fs.readFileSync(new URL(f, import.meta.url), "utf8")), false, "буква е с точками в " + f);

@@ -3152,7 +3152,7 @@ async function handleUpdateCore(update, api, store) {
       await store.save(userId, user);
       return;
     }
-    if (text === "/start" || text.startsWith("/start ") || text === "Продолжить путь") {
+    if (text === "Продолжить путь") {
       user.awaitingInput = null;
       if (!user.stage2.active && user.navView === "card_done" && user.card) {
         await restoreNav(api, chatId, user, { stepIndex: user.stepIndex, view: "card_done" });
@@ -3165,8 +3165,27 @@ async function handleUpdateCore(update, api, store) {
       await store.save(userId, user);
       return;
     }
-    if (text === "/reset") {
+    if (text === "/start" || text.startsWith("/start ") || text === "/reset") {
+      const prevScreenIds = Array.isArray(user.screenMsgIds) ? user.screenMsgIds.slice() : [];
+      const prevOverlayIds = Array.isArray(user.overlayMsgIds) ? user.overlayMsgIds.slice() : [];
+      const keepHeaderId = user.headerMsgId || null;
       await clearActivePoll(api, chatId, user);
+      // Подчищаем прошлые сообщения сверху: сохраненные ID плюс недавнюю ленту до текущей команды (до 60 сообщений).
+      if (typeof api.deleteMessage === "function") {
+        const toDelete = new Set([...prevScreenIds, ...prevOverlayIds]);
+        const curMsgId = update.message && Number(update.message.message_id);
+        if (Number.isInteger(curMsgId) && curMsgId > 0) {
+          toDelete.add(curMsgId);
+          for (let mid = curMsgId - 1; mid >= Math.max(1, curMsgId - 60); mid--) {
+            if (keepHeaderId && mid === keepHeaderId) continue;
+            toDelete.add(mid);
+          }
+        }
+        const ids = [...toDelete].sort((a, b) => b - a);
+        for (let i = 0; i < ids.length; i += 10) {
+          await Promise.all(ids.slice(i, i + 10).map((id) => Promise.resolve(api.deleteMessage(chatId, id)).catch(() => {})));
+        }
+      }
       const fresh = typeof store.reset === "function" ? await store.reset(userId) : null;
       const u = fresh || Object.assign(user, {
         name: "",
@@ -3175,13 +3194,21 @@ async function handleUpdateCore(update, api, store) {
         stepIndex: 0,
         completedSteps: [],
         results: {},
+        card: null,
+        navView: null,
+        navHistory: [],
         activeTest: null,
         activePoll: null,
         awaitingInput: null,
         wishes: { goals: [], quantum: "" },
         passportOpened: [],
-        stage2: { active: false, branch: null, cycle: 1, week: 1, day: 1, totalSteps: 0, weekSteps: 0, log: [], gratitudes: [], supportIdx: 0, nudgeIdx: 0, impulseIdx: 0 }
+        screenMsgIds: [],
+        overlayMsgIds: [],
+        stage2: { active: false, branchId: null, cycle: 1, week: 1, dayIndex: 0, totalStepsDone: 0, completedDays: [], gratitudes: [], weeklyCheckins: [], supportIdx: 0, nudgeIdx: 0, impulseIdx: 0, retestHistory: [] }
       });
+      u.headerMsgId = keepHeaderId;
+      u.screenMsgIds = [];
+      u.overlayMsgIds = [];
       await store.save(userId, u);
       await showCurrentStep(api, chatId, u, null);
       await store.save(userId, u);

@@ -136,7 +136,7 @@ async function toDialog(x, gender = "f") {
   u.stepIndex = STAGE1_STEPS.findIndex((s) => s.id === "dialog");
   u.activeTest = null;
   await x.store.save(x.id, u);
-  await x.t("/start");
+  await x.t("Продолжить путь");
 }
 const kb = (m) => ((m && m.extra && m.extra.reply_markup && m.extra.reply_markup.inline_keyboard) || []);
 const lastQ = (api) => [...api.log].reverse().find((m) => (m.kind === "send" || m.kind === "edit") && /Это про тебя\?/.test(m.text));
@@ -181,9 +181,9 @@ for (const gender of ["f", "m"]) {
   for (let i = 0; i < 5; i++) await x.c("dl:p:" + i + ":" + ["no", "mid", "yes"][i % 3]);
   assert.ok(x.api.editCount > editsBefore, "Следующее утверждение обновляется на месте");
   assert.match(lastQ(x.api).text, /6 \/ 16/);
-  // /start продолжает с текущего утверждения
-  await x.t("/start");
-  assert.match(lastQ(x.api).text, /6 \/ 16/, "/start продолжает тест: " + x.all().slice(-400));
+  // «Продолжить путь» продолжает с текущего утверждения
+  await x.t("Продолжить путь");
+  assert.match(lastQ(x.api).text, /6 \/ 16/, "«Продолжить путь» продолжает тест: " + x.all().slice(-400));
   assert.equal((await x.u()).activeTest.answers.length, 5);
   // /back возвращает к предыдущему утверждению
   await x.t("/back");
@@ -212,7 +212,7 @@ for (const gender of ["f", "m"]) {
   const u = await x.u();
   u.activeTest = { id: "dialog", idx: 1, answers: ["self"], picks: [1] };
   await x.store.save(x.id, u);
-  await x.t("/start");
+  await x.t("Продолжить путь");
   await x.c("dl:start");
   const t = (await x.u()).activeTest;
   assert.equal(t && t.v, 7, "Старый диалог заменен новым тестом");
