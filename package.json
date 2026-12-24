@@ -2,12 +2,16 @@
   "name": "alchemist-tg-bot",
   "version": "1.0.0",
   "type": "module",
-  "description": "\u041f\u0443\u0442\u044c \u0441\u043e\u0432\u0440\u0435\u043c\u0435\u043d\u043d\u043e\u0433\u043e \u0410\u043b\u0445\u0438\u043c\u0438\u043a\u0430 + 12 \u043d\u0435\u0434\u0435\u043b\u044c \u0410\u043b\u0445\u0438\u043c\u0438\u043a\u0430 (Telegram-\u0431\u043e\u0442)",
+  "description": "Путь современного Алхимика + 12 недель Алхимика (Telegram-бот)",
   "scripts": {
     "start": "node src/index.js",
     "test": "node tests/smoke.test.mjs && node tests/back.test.mjs && node tests/diary.test.mjs && node tests/overlay.test.mjs && node tests/polls.test.mjs && node tests/content-integrity.test.mjs && node tests/triangle.test.mjs"
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "pdfkit": "^0.21.0"
   }
 }

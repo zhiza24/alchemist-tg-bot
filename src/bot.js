@@ -18,17 +18,10 @@ import os from "node:os";
 import path from "node:path";
 import { renderPassportPdf, cleanupPdf, safeFileName } from "./passportPdf.js";
 import { buildHeroCaption, buildFullPassportText, buildPassportMenu, buildPassportSectionView, passportNeighbor } from "./passport.js";
-import { renderWheelPng } from "./wheelChart.js";
-import { spawn } from "node:child_process";
+import { renderWheelPng, renderBetrayProgressPng } from "./wheelChart.js";
 
 async function renderBetrayProgress(chatId, answers, total) {
-  const out = path.join(os.tmpdir(), "betray_" + chatId + "_" + Date.now() + ".png");
-  const payload = JSON.stringify({ out, answers, total });
-  return new Promise((resolve) => {
-    const p = spawn("python3", ["src/betray_progress.py"], { stdio: ["pipe", "ignore", "pipe"] });
-    p.on("close", () => resolve(out));
-    p.stdin.end(payload);
-  });
+  return renderBetrayProgressPng(chatId, answers, total);
 }
 
 export const MAIN_MENU = { remove_keyboard: true };
