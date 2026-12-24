@@ -1238,21 +1238,15 @@ async function renderBetrayQuestion(api, chatId, user, msgId) {
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
   }
   const q = qs[t.idx];
-  // Alternate display order so shadow/support side isn't always option 1
+  // Как в живой игре (betray.html): два варианта ситуации, «Бывает по-разному» и «Ни один не подходит».
+  // Порядок двух вариантов чередуется, чтобы одна сторона не всегда была первой.
   const flip = t.idx % 2 === 1;
   const opt1 = flip ? { side: "sp", text: q.supportOption } : { side: "sh", text: q.shadowOption };
   const opt2 = flip ? { side: "sh", text: q.shadowOption } : { side: "sp", text: q.supportOption };
-  // Полные тексты обоих вариантов в сообщении и три кнопки в один ряд — без обрезки до 100 знаков опроса.
-  const txt = [
-    "Круг тени и опоры · " + (t.idx + 1) + " из " + qs.length,
-    "",
-    genderize(q.prompt, g),
-    "",
-    "1. " + genderize(opt1.text, g),
-    "",
-    "2. " + genderize(opt2.text, g)
-  ].join("\n");
-  return editOrSend(api, chatId, msgId, txt, ikb([[btn("← 1", "bt:" + t.idx + ":" + opt1.side), btn("Иногда", "bt:" + t.idx + ":mid"), btn("2 →", "bt:" + t.idx + ":" + opt2.side)]]));
+  const qText = "Круг тени и опоры · " + (t.idx + 1) + " из " + qs.length + "\n\n" + genderize(q.prompt, g);
+  const opts = [genderize(opt1.text, g), genderize(opt2.text, g), "Бывает по-разному", "Ни один не подходит"];
+  const codes = [opt1.side, opt2.side, "mid", "none"];
+  return sendTestPoll(api, chatId, user, qText, opts, { testId: "betray", idx: t.idx, codes });
 }
 
 // ---------- VALUES ----------

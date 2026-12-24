@@ -221,13 +221,14 @@ for (let i = 0; i < 21; i++) await answerPoll(i % 8); // 21 situations
 for (let i = 0; i < 3; i++) await answerPoll(0);      // 3 echo
 for (let i = 0; i < 5; i++) await answerPoll(0);      // 5 style
 for (let i = 0; i < 9; i++) await answerPoll(0);      // 9 deep
-await click("st:next"); // betray intro (stays inline with 3 short buttons in 1 horizontal row!)
+await click("st:next"); // betray intro
 await click("bt:start");
-assert.equal(api.lastInline.length, 1, "В Круге тени и опоры должен быть 1 горизонтальный ряд кнопок");
-assert.equal(api.lastInline[0].length, 3, "В Круге тени и опоры должно быть 3 кнопки в одну линейку");
-assert.deepEqual(api.lastInline[0].map((b) => b.text), ["← 1", "Иногда", "2 →"]);
+assert.equal(api.log.at(-1).kind, "poll", "Круг тени и опоры должен быть белым опросом Telegram");
+assert.equal(api.lastPoll.options.length, 4, "Круг тени и опоры: два варианта, «Бывает по-разному» и «Ни один не подходит»");
+assert.deepEqual(api.lastPoll.options.slice(2), ["Бывает по-разному", "Ни один не подходит"]);
 for (let i = 0; i < 24; i++) {
-  await click(api.lastInline[0][i % 3].callback_data);
+  assert.equal(api.log.at(-1).kind, "poll", "Круг тени и опоры, ситуация " + (i + 1) + ": белый опрос");
+  await answerPoll(i % 4);
 }
 await click("st:next"); // values intro (фото-заставка)
 await click("vl:start");
@@ -848,7 +849,7 @@ const cbsV = (m) => ((((m || {}).extra || {}).reply_markup || {}).inline_keyboar
   for (let i = 0; i < 3 + 5 + 9; i++) await p6(0);
   await c6("st:next");
   await c6("bt:start");
-  for (let i = 0; i < 24; i++) await c6(api6.lastInline[0][i % 3].callback_data);
+  for (let i = 0; i < 24; i++) await p6(i % 4);
   await c6("st:next"); // values intro
   assert.ok(api6.log.at(-2).kind === "photo" && api6.log.at(-2).file.endsWith("/values_intro.jpg") && last6().kind === "send" && cbs(last6()).includes("vl:start"), "Ценности должны начинаться с фото-заставки");
   await t6("/book");
