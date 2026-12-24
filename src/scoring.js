@@ -510,8 +510,19 @@ export function scoreBetray(answers, gender = "f") {
     lead: spTotal > shTotal ? "Чаще ты опираешься на себя" : shTotal > spTotal ? "Чаще привычно отодвигаешь себя" : "Опора на себя и привычная тень проявляются в равной мере",
     strong: genderize(topSupport.length ? "Где ты уже опираешься на себя: " + topSupport.join(", ") + "." : "В разных ситуациях ты замечаешь свои реакции — это основа контакта с собой.", gender),
     attention: genderize(topShadow.length ? "Где чаще отодвигаешь себя: " + topShadow.join(", ") + "." : "Явных зон самопредательства в этих ответах не выделилось.", gender),
-    full: genderize(betrayFull.join("\n"), gender)
+    full: genderize(betrayFull.join("\n"), gender),
+    // Короткий итог как на betray.html по умолчанию: без свернутого блока «Подробнее по каждой ситуации».
+    short: genderize(betrayFull.slice(0, betrayFull.indexOf("Подробнее по каждой ситуации")).join("\n").trim(), gender)
   };
+}
+
+// Короткий итог Круга тени и опоры для чата (и для старых сохранений без поля short).
+export function betrayShortText(item) {
+  if (!item) return "";
+  if (item.short) return item.short;
+  const full = String(item.full || "");
+  const i = full.indexOf("Подробнее по каждой ситуации");
+  return i >= 0 ? full.slice(0, i).trim() : full;
 }
 
 export function scoreValues(state, gender = "f") {

@@ -9,6 +9,7 @@ import {
   scoreTriangle,
   scoreBg16,
   scoreBetray,
+  betrayShortText,
   scoreValues,
   scoreBenefit,
   buildPersonalSynthesis
@@ -1234,7 +1235,7 @@ async function renderBetrayQuestion(api, chatId, user, msgId) {
     markStepDone(user, "betray");
     user.navResult = "betray";
     user.activeTest = null;
-    const txt = "✦ Итог: Круг тени и опоры\n\n" + cleanScores(res.full) + "\n\nСохранено в твоем Дневнике.";
+    const txt = "✦ Итог: Круг тени и опоры\n\n" + cleanScores(betrayShortText(res)) + "\n\nПодробный разбор по каждой ситуации сохранен в твоем Дневнике.";
     return sendLongResult(api, chatId, msgId, txt, ikb([[btn("Дальше по пути →", "st:next")]]), user)
   }
   const q = qs[t.idx];
@@ -1934,7 +1935,7 @@ async function renderResultScreen(api, chatId, user, id) {
     benefit: "Вторичные выгоды"
   };
   if (titles[id]) {
-    const txt = "✦ Итог: " + titles[id] + "\n\n" + cleanScores(r.full) + "\n\nСохранено в твоем Дневнике.";
+    const txt = "✦ Итог: " + titles[id] + "\n\n" + cleanScores(id === "betray" ? betrayShortText(r) : r.full) + "\n\n" + (id === "betray" ? "Подробный разбор по каждой ситуации сохранен в твоем Дневнике." : "Сохранено в твоем Дневнике.");
     const nextText = id === "strategy" ? "Продолжить путь →" : "Дальше по пути →";
     await sendLongResult(api, chatId, null, txt, ikb([[btn(nextText, "st:next")]]), user);
     return true;
