@@ -2115,12 +2115,13 @@ export async function handleUpdate(update, api, store) {
       }
     } catch (e) {}
   }
+  const rawApi = api;
   api = trackScreenApi(api, newIds, null);
   // Постоянная шапка игры сверху: не входит в screenMsgIds и не удаляется при смене экранов.
   if (update.message && /^\/start(@\w+)?(\s|$)/.test((update.message.text || "").trim()) && from0 && from0.id) {
     try {
       const uh = await store.get(from0.id);
-      const raw = Object.getPrototypeOf(api);
+      const raw = rawApi;
       if (uh && uh.headerMsgId && typeof raw.deleteMessage === "function") { try { await raw.deleteMessage(update.message.chat.id, uh.headerMsgId); } catch (e) {} }
       const hm = await raw.sendMessage(update.message.chat.id, "<b>✦ ПУТЬ СОВРЕМЕННОГО АЛХИМИКА ✦</b>");
       if (uh && hm && hm.message_id) { uh.headerMsgId = hm.message_id; await store.save(from0.id, uh); }
