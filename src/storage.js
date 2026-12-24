@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT_DIR } from "./content.js";
 
-const DEFAULT_DATA_DIR = path.join(ROOT_DIR, "data", "users");
+const DEFAULT_DATA_DIR = process.env.DATA_DIR || path.join(ROOT_DIR, "data", "users");
 
 export function createDefaultUser(userId) {
   return {
