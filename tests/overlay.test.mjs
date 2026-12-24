@@ -94,7 +94,7 @@ console.log("✓ Меню поверх игры: экран не удаляет�
   assert.deepEqual(b.screenMsgIds, before, "Закрытие книги не трогает экран игры");
   assert.equal((b.overlayMsgIds || []).length, 0);
   const cmds = fs.readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
-  const order = ["reset", "back", "diary", "book", "wishes", "progress", "support", "nudge", "start"].map((x) => cmds.indexOf('command: "' + x + '"'));
+  const order = ["start", "continue", "back", "diary", "book", "wishes", "progress", "support", "nudge"].map((x) => cmds.indexOf('command: "' + x + '"'));
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), "Порядок меню");
   console.log("✓ Книга: вступление и кнопки глав, главы в слое меню, закрытие оставляет шаг игры; порядок меню");
 }

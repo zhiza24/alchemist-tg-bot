@@ -16,15 +16,15 @@ async function poll() {
   console.log("Бот запущен: @" + me.username + " (" + me.first_name + ")");
   await api.call("setMyCommands", {
     commands: [
-      { command: "reset", description: "Начать игру заново" },
+      { command: "start", description: "Начать игру сначала" },
+      { command: "continue", description: "Продолжить игру" },
       { command: "back", description: "Шаг назад" },
       { command: "diary", description: "Дневник: твои результаты и PDF" },
       { command: "book", description: "Книга · Архитектура личности" },
       { command: "wishes", description: "Мое желание и цели" },
       { command: "progress", description: "Где я сейчас · прогресс" },
       { command: "support", description: "Поддержи" },
-      { command: "nudge", description: "Сдвинь меня" },
-      { command: "start", description: "Вход · продолжить путь" }
+      { command: "nudge", description: "Сдвинь меня" }
     ]
   });
   let offset = 0;

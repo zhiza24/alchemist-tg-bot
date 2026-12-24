@@ -3152,7 +3152,7 @@ async function handleUpdateCore(update, api, store) {
       await store.save(userId, user);
       return;
     }
-    if (text === "Продолжить путь") {
+    if (text === "Продолжить путь" || text === "/continue" || text.startsWith("/continue ") || /^\/continue@\w+(\s|$)/.test(text)) {
       user.awaitingInput = null;
       if (!user.stage2.active && user.navView === "card_done" && user.card) {
         await restoreNav(api, chatId, user, { stepIndex: user.stepIndex, view: "card_done" });
