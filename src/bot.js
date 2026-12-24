@@ -1176,8 +1176,9 @@ async function renderBg16(api, chatId, user, msgId) {
 
   if (t.phase === "style") {
     if (t.idx >= B.styleQuestions.length) {
+      // Как в основной игре (background-state-16.js: deepStart(){followup()}): пропускаем 9 старых негативных вопросов deep и сразу показываем итог.
       t.phase = "deep";
-      t.idx = 0;
+      t.idx = B.deepQuestions.length;
       return renderBg16(api, chatId, user, msgId);
     }
     const sq = B.styleQuestions[t.idx];
@@ -1188,7 +1189,8 @@ async function renderBg16(api, chatId, user, msgId) {
   }
 
   if (t.phase === "deep") {
-    if (t.idx >= B.deepQuestions.length) {
+    // Старый блок deep пропущен (1-в-1 с основной веб-игрой); если игрок уже был внутри него, сразу завершаем.
+    if (true) {
       const res = scoreBg16(t, g);
       saveResult(user, "bg16", {
         point: "Точка А",

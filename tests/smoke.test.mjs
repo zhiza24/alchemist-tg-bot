@@ -283,7 +283,7 @@ assert.equal(user.results.values.responses.tags.length, CONTENT.values.domains.l
 assert.ok(user.results.values.responses.tags.every((a) => a), "Каждый ответ ценностей сохраняет свой семантический тег");
 assert.equal(user.wishes.goals.length, 3, "Сохранены 3 цели");
 assert.ok(user.wishes.quantum.includes("изобилии"), "Сохранено квантовое желание");
-assert.ok(api.pollCount >= 85, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
+assert.ok(api.pollCount >= 81, "Текстовые тесты должны идти нативными опросами Telegram (" + api.pollCount + ")");
 assert.ok(api.deletedIds.length >= 85, "Отвеченные опросы автоматически удаляются (" + api.deletedIds.length + ")");
 assert.ok(api.editCount >= 30, "Кнопочные экраны обновляют сообщения на месте (" + api.editCount + ")");
 console.log("✓ Этап 1 пройден целиком: " + Object.keys(user.results).length + " блоков в таблице, " + api.pollCount + " нативных опросов, " + api.deletedIds.length + " автоудалений, " + api.editCount + " обновлений на месте");
